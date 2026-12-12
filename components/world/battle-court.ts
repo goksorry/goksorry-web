@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { PRESSURE_Z } from "@/lib/world-battle-crowd";
+import { BENCH_SPACING, COURT, NET, PRESSURE_Z, STANDS } from "@/lib/world-battle-court";
 import { ballAt, ballRest, COIN_RADIUS, type Rally, type Team } from "@/lib/world-battle-rally";
 
 const RED = 0xff574e, GOLD = 0xffbc36;
@@ -27,35 +27,34 @@ export function buildCourt(box: Box, dark: THREE.Material, wood: THREE.Material,
       for (let i = 0; i < 8; i++) box(sign * (7.27 + i % 4 * .36), y - .18 + Math.floor(i / 4) * .36, -3.42, .22, .22, .12, lights);
     }
     // The two painted halves and their inlaid boundary lines.
-    box(sign * 3.27, .002, 1.31, 6.52, .014, 5.21, team);
-    for (let j = 0; j < 6; j++) box(sign * (.48 + j * 1.04), .016, 1.31, .028, .008, 4.8, wood);
-    for (const z of [-1.07, 3.72]) box(sign * 3.13, .028, z, 6.23, .012, .063, tape);
-    for (const x of [2.35, 6.22]) box(sign * x, .026, 1.31, .055, .012, 4.8, tape);
-    for (const z of [.2, 1.22, 2.24]) {
+    const half = COURT.halfWidth + .31;
+    box(sign * half / 2, .002, NET.z, half, .014, NET.depth + .42, team);
+    for (let j = 0; j < 6; j++) box(sign * (.48 + j * 1.04), .016, NET.z, .028, .008, NET.depth, wood);
+    for (const z of [COURT.back, COURT.front]) box(sign * COURT.halfWidth / 2, .028, z, COURT.halfWidth, .012, .063, tape);
+    for (const x of [2.35, COURT.halfWidth]) box(sign * x, .026, NET.z, .055, .012, NET.depth, tape);
+    for (const z of [NET.z - 1.02, NET.z, NET.z + 1.02]) {
       for (const d of [-1, 1]) box(sign * 5.65, .026, z + d * .145, .44, .012, .115, tape).rotation.y = -sign * d * .72;
     }
-    for (let i = 0; i < 10; i++) box(sign * (.36 + i * .645), .01, 4.14, .54, .015, .14, team);
+    for (let i = 0; i < 10; i++) box(sign * (.36 + i * .645), .01, COURT.front + .42, .54, .015, .14, team);
     // Pressure gauge along the near line.
     for (let i = 1; i <= 6; i++) box(sign * i * .25, .052, PRESSURE_Z, .18, .024, .12, tape);
   }
-  for (const [y, z] of [[.82, -2.95], [.37, -1.93]]) {
+  for (const { height: y, z } of STANDS) {
     box(0, y / 2, z, 12.36, y, 1.02, wood);
     box(0, y - .09, z + .51, 12.4, .13, .055, metal);
-    for (let i = 0; i < 10; i++) box((i - 4.5) * 1.04, y, z, .92, .1, .65, dark);
+    for (let i = 0; i < 10; i++) box((i - 4.5) * BENCH_SPACING, y, z, .92, .1, .65, dark);
   }
-  // A slight diagonal shows the weave even when the visitor faces the net head-on.
-  const strip = (y: number, w: number, h: number, mat: THREE.Material) => {
-    box(0, y, .22, w, h, 3.32, mat).rotation.y = .18;
-  };
-  for (const z of [-1.41, 1.85]) {
-    const x = (z - .22) * .18;
-    box(x, .73, z, .098, 1.46, .1, dark);
-    box(x, 1.44, z, .17, .14, .17, lights);
-    box(x, .23, z, .25, .46, .24, metal);
+  // The top tape and both posts sit directly over the seam, including in a side view.
+  const { x, z, depth, height, postWidth } = NET;
+  box(x, .028, z, .064, .012, depth, tape);
+  for (const end of [COURT.back, COURT.front]) {
+    box(x, .73, end, .098, 1.46, .1, dark);
+    box(x, 1.44, end, .17, .14, .17, lights);
+    box(x, .23, end, postWidth, .46, postWidth, metal);
   }
-  for (let i = 0; i < 13; i++) box((i - 6) * .048, .94, .22 + (i - 6) * .27, .022, .76, .018, metal);
-  for (let i = 0; i < 4; i++) strip(.55 + i * .2, .022, .018, metal);
-  strip(1.33, .092, .082, tape);
+  for (let i = 1; i < 18; i++) box(x, .95, COURT.back + i * depth / 18, .022, .8, .018, metal);
+  for (let i = 0; i < 4; i++) box(x, .55 + i * .2, z, .022, .018, depth, metal);
+  box(x, height - .045, z, .092, .09, depth, tape);
 }
 
 // A double-stamped pixel coin, drawn once. The trail follows earlier instants on the same parabola.

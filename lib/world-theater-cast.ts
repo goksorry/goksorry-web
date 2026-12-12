@@ -3,10 +3,11 @@ import type { WorldSummary } from "./world";
 
 export const THEATER_STAGE = { x: 0, z: -2, width: 10, depth: 3, height: .7 };
 export const THEATER_CHAIR = { width: 1.2, depth: .65, seatY: .5, backZ: .35, backDepth: .15, backHeight: .79 };
-export const THEATER_SEATS: Point[] = Array.from({ length: 10 }, (_, i) => ({
-  x: (i % 5 - 2) * 1.7 + (i < 5 ? 0 : .85),
-  z: i < 5 ? 3.6 : 6.1
-}));
+export const THEATER_CARPET = { x: THEATER_STAGE.x, width: THEATER_STAGE.width, border: .14, depth: 8.9 };
+const rows = [3.6, 6.1];
+export const THEATER_SEATS: Point[] = rows.flatMap((z) =>
+  Array.from({ length: 5 }, (_, i) => ({ x: THEATER_CARPET.x + (i - 2) * 1.7, z }))
+);
 export const THEATER_AUDIENCE = [0, 2, 3, 6, 8].map((i) => THEATER_SEATS[i]);
 export const THEATER_DOOR = { x: 5.65, half: .7, height: 1.9, insideZ: -5.85 };
 export const THEATER_ACTORS = [{ side: "bearish", x: -1.6 }, { side: "bullish", x: 1.6 }] as const;
@@ -22,8 +23,9 @@ type Trip = "seated" | "out" | "away" | "in";
 const TRIP_ORDER: Trip[] = ["seated", "out", "away", "in"];
 const seat = THEATER_AUDIENCE[THEATER_AUDIENCE.length - 1];
 // Step off the seat toward the cross aisle, turn right, then go behind the doorway's right jamb.
+const aisleZ = (rows[0] + rows[1]) / 2;
 const route: Point[] = [
-  seat, { x: seat.x, z: 4.8 }, { x: 4.66, z: 4.8 },
+  seat, { x: seat.x, z: aisleZ }, { x: 4.66, z: aisleZ },
   { x: 4.66, z: 2.5 }, { x: THEATER_DOOR.x, z: 1.05 },
   { x: THEATER_DOOR.x, z: THEATER_DOOR.insideZ }, { x: THEATER_DOOR.x + 1.25, z: THEATER_DOOR.insideZ }
 ];

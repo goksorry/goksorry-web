@@ -1,4 +1,7 @@
 import { test, expect } from "@playwright/test";
+import { Mesh, MeshBasicMaterial } from "three";
+import { buildCourt } from "../components/world/battle-court";
+import { COURT, NET } from "../lib/world-battle-court";
 import { ballAt, ballRest, playerAt, startRally, COIN_RADIUS } from "../lib/world-battle-rally";
 import antAtlas from "../components/world/ant-atlas.json";
 import { BATTLE_CROWD, EMOTES, SIDE_VARIANT, battleFrontSignal, battleLayoutKey, battlePose, campSpots, createBattleCrowd, emoteFrame, emoteFrames, emoteSpan, planCamps, type BattleAnt, type BattleCounts } from "../lib/world-battle-crowd";
@@ -21,6 +24,30 @@ const spotOf = (a: BattleAnt, view: CrowdView | null = null) => campSpots(a.side
 const DESKTOP: CrowdView = { cx: 0, halfW: 13.3, camZ: 27.115, dist: 32, zoomed: false };
 const PHONE: CrowdView = { cx: 0, halfW: 6, camZ: 27.115, dist: 32, zoomed: false };
 
+test("the net runs straight from sideline to sideline on the seam between camps", () => {
+  const parts: Mesh[] = [], material = new MeshBasicMaterial();
+  buildCourt((x, y, z, width, height, depth) => {
+    const part = new Mesh();
+    part.position.set(x, y, z);
+    part.scale.set(width, height, depth);
+    parts.push(part);
+    return part;
+  }, material, material, material, material, material, material, material);
+  const net = parts.filter(p => Math.abs(p.position.x) < .5 && p.position.y > .5 && p.position.z >= COURT.back);
+  const posts = net.filter(p => p.scale.y > 1);
+  expect(posts.map(p => p.position.z)).toEqual([COURT.back, COURT.front]);
+  const strips = net.filter(p => p.scale.z > 1);
+  expect(strips.length).toBeGreaterThan(1);
+  for (const p of net) {
+    expect(p.position.x).toBe(0);
+    expect(p.rotation.y).toBe(0);
+  }
+  for (const p of strips) {
+    expect(p.position.z - p.scale.z / 2).toBeCloseTo(COURT.back);
+    expect(p.position.z + p.scale.z / 2).toBeCloseTo(COURT.front);
+  }
+});
+
 test("each team has room for the whole crowd and the neutral stands stay behind play", () => {
   for (const side of SIDE_ORDER) {
     const spots = campSpots(side), camp = CAMP_X[side];
@@ -30,8 +57,9 @@ test("each team has room for the whole crowd and the neutral stands stay behind 
       // Neither front row crosses the net. Both tiers of the grandstand sit beyond the back line.
       if (camp) {
         expect(p.x * camp).toBeGreaterThanOrEqual(1.1);
-        expect(p.x * camp).toBeLessThanOrEqual(6.6);
-        expect(p.z).toBeGreaterThan(-1.07);
+        expect(p.x * camp).toBeLessThan(COURT.halfWidth);
+        expect(p.z).toBeGreaterThan(COURT.back);
+        expect(p.z).toBeLessThan(COURT.front);
       } else {
         expect(Math.abs(p.x)).toBeLessThanOrEqual(5);
         expect(p.z).toBeLessThan(-1.42);
@@ -39,6 +67,10 @@ test("each team has room for the whole crowd and the neutral stands stay behind 
       // On the floor every screen shows (the shallowest frame shows z up to 4), never on the visitor's way in.
       expect(p.z).toBeLessThanOrEqual(BATTLE_CROWD.front); expect(p.z).toBeGreaterThanOrEqual(WORLD_BOUNDS.back);
       expect(Math.hypot(p.x - BATTLE_CROWD.start.x, p.z - BATTLE_CROWD.start.z)).toBeGreaterThanOrEqual(BATTLE_CROWD.startGap);
+    }
+    if (camp) {
+      expect(new Set(spots.map(p => p.x)).size).toBe(5);
+      expect(new Set(spots.map(p => p.z)).size).toBe(4);
     }
     expect(new Set(spots.map((p) => `${p.x},${p.z}`)).size).toBe(spots.length);
   }
@@ -282,7 +314,8 @@ test("each return meets its jumping ant, crosses the net and ends on the side op
       const p = ballAt(rally, t);
       if (Math.abs(p.x) < .15) nearNet = Math.min(nearNet, p.y - COIN_RADIUS);
     }
-    expect(nearNet).toBeGreaterThan(1.32);
+    expect(nearNet).toBeGreaterThanOrEqual(NET.height);
+    if (!bias) expect(ballAt(rally, rally.finish).y - COIN_RADIUS).toBeCloseTo(NET.height);
   }
   expect([...lengths].sort()).toEqual([4, 5, 6]);
 });

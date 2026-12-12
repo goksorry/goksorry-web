@@ -1,4 +1,5 @@
 import type { WorldScene } from "./world";
+import { NET } from "./world-battle-court";
 import { THEATER_CHAIR, THEATER_SEATS, THEATER_STAGE } from "./world-theater-cast";
 export type Point = { x: number; z: number };
 export type Obstacle = { x: number; z: number; width: number; depth: number };
@@ -30,7 +31,7 @@ export function worldObstacles(scene: WorldScene): Obstacle[] {
   const sides = [{ x: -8.7, z: -.6, width: 2.3, depth: 4.5 }, { x: 8.7, z: -.6, width: 2.3, depth: 4.5 }];
   const crates = Array.from({ length: 8 }, (_, i) => ({ x: (i % 2 ? -1 : 1) * (8 + i % 3 * .45), z: 2.6 + i % 3 * .4, width: .7, depth: .5 }));
   const common = [...sides, ...crates];
-  if (scene === "battle") return [...common, { x: 0, z: .2, width: .9, depth: 3.4 }];
+  if (scene === "battle") return [...common, { x: NET.x, z: NET.z, width: NET.postWidth, depth: NET.depth + NET.postWidth }];
   if (scene === "theater") return [...common, THEATER_STAGE, ...THEATER_SEATS.map(({ x, z }) => ({
     x, z: z + .05, width: THEATER_CHAIR.width, depth: THEATER_CHAIR.depth + .1
   }))];

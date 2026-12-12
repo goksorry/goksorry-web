@@ -3,7 +3,8 @@ import { MOVE_MARKER, markerLook } from "../lib/world-move-marker";
 import { CAMP_X, SIDE_ORDER, ratioGauge, crowdCapacity, crowdDistribution, plazaCrowdDistribution, timelineY, recentEvidence, worldHeadline, frameStatus } from "../lib/world-presentation";
 import { WORLD_SCENES, buildWorldFrame, buildWorldReplay, worldSceneOf, worldSummary, type WorldSide } from "../lib/world";
 import { findWorldPath, clearSegment, worldObstacles, walkable, entranceAt, plazaDoorWay, PLAZA_DOOR, PLAZA_ENTRANCES } from "../lib/world-navigation";
-import { THEATER_SEATS } from "../lib/world-theater-cast";
+import { COURT, PRESSURE_Z } from "../lib/world-battle-court";
+import { THEATER_CARPET, THEATER_CHAIR, THEATER_SEATS, THEATER_STAGE } from "../lib/world-theater-cast";
 import { WALL_PANELS } from "../lib/world-wall";
 import { worldRows } from "./world-fixture";
 
@@ -77,7 +78,23 @@ test("click paths go around barricades and never cut obstacle corners", () => {
   for (const seat of THEATER_SEATS) expect(walkable(seat, theater)).toBe(false);
   expect(clearSegment({ x: -4, z: 4.8 }, { x: 4.66, z: 4.8 }, theater)).toBe(true);
   expect(walkable({ x: 8, z: 2.6 }, worldObstacles("plaza"))).toBe(false);
-  for (const scene of ["plaza", "battle"] as const) expect(walkable({ x: 0, z: 3.2 }, worldObstacles(scene))).toBe(true);
+  expect(walkable({ x: 0, z: 3.2 }, worldObstacles("plaza"))).toBe(true);
+  for (const z of [COURT.back, 0, 3.2, COURT.front]) expect(walkable({ x: 0, z }, obstacles)).toBe(false);
+  expect(walkable({ x: 0, z: PRESSURE_Z }, obstacles)).toBe(true);
+});
+
+test("both theater rows line up on the stage axis and leave equal side aisles inside the carpet trim", () => {
+  const [front, back] = [THEATER_SEATS.slice(0, 5), THEATER_SEATS.slice(5)];
+  expect(back.map(p => p.x)).toEqual(front.map(p => p.x));
+  for (const row of [front, back]) {
+    expect(new Set(row.map(p => p.z)).size).toBe(1);
+    expect(row[2].x).toBe(THEATER_STAGE.x);
+    for (const [i, seat] of row.entries()) {
+      expect(seat.x - row[2].x).toBeCloseTo((i - 2) * (row[1].x - row[0].x));
+      const edge = Math.abs(seat.x - THEATER_CARPET.x) + THEATER_CHAIR.width / 2;
+      expect(edge + .6).toBeLessThan(THEATER_CARPET.width / 2 - THEATER_CARPET.border);
+    }
+  }
 });
 
 test("plaza doors stand under the panels, inside their zoomed sections, with a walkable floor in front", () => {

@@ -1,5 +1,6 @@
 import type { Point } from "./world-navigation";
 import type { WorldSide } from "./world";
+import { NET } from "./world-battle-court";
 import { CAMP_X } from "./world-presentation";
 
 export type Team = Exclude<WorldSide, "neutral">;
@@ -42,7 +43,7 @@ export function startRally(players: Player[], bias: number, round: number): Rall
   const finish = beats[beats.length - 1] + .65;
   // A tie drops onto the centre tape. A larger difference sends the last return deeper.
   const lead = !both || !bias ? 0 : -Math.sign(bias) * (1.25 + Math.abs(bias) * 2.1);
-  contacts.push({ x: lead, y: lead ? COIN_RADIUS : 1.4 + COIN_RADIUS, z: lead ? 3.12 : 1.6, at: finish, height: 1.76 });
+  contacts.push({ x: lead, y: lead ? COIN_RADIUS : NET.height + COIN_RADIUS, z: lead ? 3.12 : 1.6, at: finish, height: 1.76 });
   contacts.push({ ...ballRest, at: finish + 1.08, height: 0 });
   return { contacts, time: 0, finish, duration: finish + 1.08, lead };
 }

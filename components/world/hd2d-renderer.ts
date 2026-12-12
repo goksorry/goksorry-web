@@ -15,10 +15,11 @@ import { theaterAction, theaterReaction } from "@/lib/world-theater-action";
 import type { TheaterLine } from "@/lib/world-theater-show";
 import { createTheaterLights } from "./theater-lights";
 import { castFade } from "@/lib/world-theater";
-import { createTheaterAudience, theaterLead, THEATER_ACTORS, THEATER_AUDIENCE, THEATER_CHAIR, THEATER_DOOR, THEATER_SEATS, THEATER_STAGE } from "@/lib/world-theater-cast";
+import { createTheaterAudience, theaterLead, THEATER_ACTORS, THEATER_AUDIENCE, THEATER_CARPET, THEATER_CHAIR, THEATER_DOOR, THEATER_SEATS, THEATER_STAGE } from "@/lib/world-theater-cast";
 import { ballAt, ballRest, cheerWave, type Team } from "@/lib/world-battle-rally";
 import { buildCourt, createCourtEffects } from "./battle-court";
-import { BATTLE_CROWD, PRESSURE_Z, SIDE_VARIANT, battleFrontSignal, battlePose, createBattleCrowd, emoteFrames } from "@/lib/world-battle-crowd";
+import { PRESSURE_Z } from "@/lib/world-battle-court";
+import { BATTLE_CROWD, SIDE_VARIANT, battleFrontSignal, battlePose, createBattleCrowd, emoteFrames } from "@/lib/world-battle-crowd";
 import antAtlas from "./ant-atlas.json";
 
 /** `paused` stops everything (hidden tab); `reduced` (prefers-reduced-motion) keeps the visitor's own walk but stops ambient motion. */
@@ -337,11 +338,12 @@ export async function createWorldRenderer(canvas: HTMLCanvasElement, initial: Re
       }
       box(0, 8.5, -4.8, 12, .23, .2, brass);
       for (let i = -14; i <= 14; i++) box(i * .4, 8.5, -4.67, .115, .115, .05, bulbs);
-      box(0, .006, 4.02, 10, .015, 8.9, carpet);
-      for (const sign of [-1, 1]) box(sign * 4.86, .018, 4.02, .058, .008, 8.9, brass);
+      const rug = THEATER_CARPET, centerZ = front + rug.depth / 2;
+      box(rug.x, .006, centerZ, rug.width, .015, rug.depth, carpet);
+      for (const sign of [-1, 1]) box(rug.x + sign * (rug.width / 2 - rug.border), .018, centerZ, .058, .008, rug.depth, brass);
       const chair = THEATER_CHAIR;
       for (const { x, z } of THEATER_SEATS) {
-        box(x, chair.seatY - .2, z, chair.width, .4, chair.depth, woodMat);
+        box(x, chair.seatY / 2, z, chair.width, chair.seatY, chair.depth, woodMat);
         box(x, .3 + chair.backHeight / 2, z + chair.backZ, chair.width, chair.backHeight, chair.backDepth, velvet);
         box(x, 1.06, z + chair.backZ, chair.width, .05, .18, brass);
         box(x, .7, z + chair.backZ + .078, .98, .51, .02, hem);

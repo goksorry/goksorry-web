@@ -3,6 +3,7 @@ import { CAMP_X, SIDE_ORDER } from "./world-presentation";
 import { findWorldPath, worldObstacles, type Point } from "./world-navigation";
 import { facing4, facing8, inView, leanOf, walkPose, type AntPose, type AntVariant, type CrowdView, type EmoteLoop } from "./world-crowd";
 import { playerAt, rallyPhase, startRally, type Rally, type FrontPhase } from "./world-battle-rally";
+import { BENCH_SPACING, STANDS } from "./world-battle-court";
 import { advance, hash, unit } from "./world-random";
 
 // 심리 전장 crowd: a pure, seeded model stepped by the renderer (no three.js, no Math.random). Up to BATTLE_CROWD.max ants
@@ -16,14 +17,13 @@ export const BATTLE_CROWD = {
   /** The front edge of the floor: newcomers come in from `enterZ` (below the frame) and walk through `edgeZ`; leavers go the other way. */
   edgeZ: 6.4, enterZ: 7.8,
   /** The visitor's default standing point in the room: no spot is closer than `startGap` to it. */
-  start: { x: -2.42, z: 5.78 } as Point, startGap: 1.1,
+  start: { x: -3.65, z: 5.78 } as Point, startGap: 1.1,
   /** At most this share of a camp (at least one ant) plays an emotion loop at a time. */
   emoteShare: .34,
   /** Seconds between two loops of one ant, and before the first one. */
   rest: [3, 9] as const, firstRest: [.8, 7] as const
 } as const;
 
-export const PRESSURE_Z = 3.53;
 const FRONT_START = .55, FRONT_REST = 1.08, REACH = 1.5;
 type FrontSignal = { scope: string; bias: number };
 
@@ -40,17 +40,19 @@ function campGrid(side: WorldSide): Point[] {
   const memo = gridMemo.get(side); if (memo) return memo;
   const camp = CAMP_X[side], spots: Point[] = [];
   if (!camp) {
-    for (const z of [-2.95, -1.93]) {
-      for (let i = 0; i < 5; i++) for (const sign of [-1, 1]) spots.push({ x: sign * (.52 + 1.04 * i), z });
+    for (const { z } of STANDS) {
+      for (let i = 0; i < 5; i++) for (const sign of [-1, 1]) spots.push({ x: sign * (i + .5) * BENCH_SPACING, z });
     }
   } else {
-    const row = (z: number, xs: number[]) => { for (const x of xs) spots.push({ x: camp * x, z }); };
-    row(1.86, [1.98]); row(2.75, [3.19]); row(1.68, [4.1]);
-    row(-.7, [1.25, 2.6, 4, 5.3]);
-    row(.44, [1.8, 3.22, 4.35, 5.76]);
-    row(3.15, [1.15, 2.15, 3.82, 5.48]);
-    row(1.71, [3.17, 5.55]);
-    row(-.68, [6.25]); row(.48, [6.56]); row(2.24, [6.49]);
+    // Fill the three rally positions first, then the other places on a mirrored 5 × 4 grid.
+    const row = (z: number, columns: number[]) => {
+      for (const column of columns) spots.push({ x: camp * column * 1.15, z });
+    };
+    row(1.86, [1]); row(3.12, [2]); row(1.86, [3]);
+    row(-.66, [1, 2, 3, 4, 5]);
+    row(.6, [1, 2, 3, 4, 5]);
+    row(3.12, [1, 3, 4, 5]);
+    row(1.86, [2, 4, 5]);
   }
   gridMemo.set(side, spots);
   return spots;
@@ -193,7 +195,7 @@ export function createBattleCrowd(options: { seed?: number; frames?: Partial<Rec
     a.path = []; a.moved = false; a.dir8 = a.dir4 = 0; a.stride = 0; a.lift = a.roll = 0; a.stretch = 1;
     a.lean = CAMP_X[a.side] ? -CAMP_X[a.side] : a.x < 0 ? -1 : 1;
   };
-  // Around the barricade on the floor's walking grid. An ant still below the front edge (walking in or off) first steps up
+  // Around the net on the floor's walking grid. An ant still below the front edge (walking in or off) first steps up
   // onto the floor, straight ahead.
   const route = (from: Point, to: Point): Point[] => {
     if (from.z > BATTLE_CROWD.edgeZ) { const edge = { x: from.x, z: BATTLE_CROWD.edgeZ }; return [edge, ...route(edge, to)]; }
