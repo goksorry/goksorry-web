@@ -1,3 +1,4 @@
+import type { TheaterLine } from "./world-theater-show";
 import { moodOf, type WorldFrame, type WorldReplay, type WorldSide, type WorldSlot, type WorldSummary } from "./world";
 import { SOURCE_GROUP_IDS, serializeSourceGroupSelection, type SourceGroupId } from "./feed-source-groups";
 
@@ -84,7 +85,9 @@ export type TheaterTimeline = {
   lines: TraceLine[];
   /** Playback position, 0..1. */
   cursor: number;
-  recorded: string; clock: string; state: string;
+  recorded: string; count: string; clock: string; at: string; state: string;
+  line?: TheaterLine;
+  preview?: boolean;
 };
 
 export const theaterSlotIndex = (replay: { slots: unknown[] }, position: number) =>
@@ -105,14 +108,18 @@ export function traceLines(slots: TheaterSlot[]): TraceLine[] {
   return lines;
 }
 
-export function theaterTimeline(replay: TheaterReplay, position: number, loading: boolean): TheaterTimeline {
+const kst = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Seoul" });
+export const theaterTime = (slot: TheaterSlot) => kst.format(new Date(slot.bucket_at));
+
+export function theaterTimeline(replay: TheaterReplay, position: number, loading: boolean, elapsed = position): TheaterTimeline {
   const slot = replay.slots[theaterSlotIndex(replay, position)];
-  const at = slot ? new Date(slot.bucket_at).toLocaleTimeString("ko-KR", { timeZone: "Asia/Seoul", hour: "2-digit", minute: "2-digit", hour12: false }) : "00:00";
+  const at = slot ? theaterTime(slot) : "00:00";
   const corrected = replay.slots.filter((s) => s.corrected).length;
+  const count = `${replay.slots.filter((s) => s.frame && !s.corrected).length}/${replay.slots.length} 구간 기록${corrected ? ` · 보정 ${corrected}` : ""}`;
   return {
-    lines: traceLines(replay.slots), cursor: position / THEATER_SECONDS,
-    recorded: `${replay.slots.filter((s) => s.frame && !s.corrected).length}/${replay.slots.length} 구간 기록${corrected ? ` · 보정 ${corrected}` : ""} · KST`,
-    clock: `${position.toFixed(1)} / ${THEATER_SECONDS}초 · ${at}`,
+    lines: traceLines(replay.slots), cursor: position / THEATER_SECONDS, count, at,
+    recorded: `${count} · KST`,
+    clock: slot?.frame ? `${elapsed.toFixed(1)} / ${THEATER_SECONDS}초 · ${at}` : at,
     state: loading ? "기록 확인 중…" : slot?.frame ? `${slot.frame.overall.total}건 · ${slot.corrected ? "보정 구간" : "저장된 심리"}` : "기록 없음"
   };
 }

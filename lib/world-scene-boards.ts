@@ -1,3 +1,4 @@
+import { sampleQuality } from "./sample-quality";
 import { percent, type WorldFrame, type WorldScene, type WorldStock, type WorldSummary } from "./world";
 import { SIDE_ORDER, worldHeadline } from "./world-presentation";
 import type { BoardRect, Loadable } from "./world-wall";
@@ -32,8 +33,8 @@ export const stockRanking = (stocks: WorldStock[], selected: string): StockRank[
  */
 type BoardCommon = { title: string; state: Loadable; status: string; portrait: { src: string; caption: string; missing?: string } };
 export type SceneBoardModel = BoardCommon & (
-  | { scene: "battle"; id: "camps"; scope: string; camps: { side: "bullish" | "bearish" | "neutral"; label: string; value: string; sub: string }[]; note: string; fresh: string; ranking: StockRank[] }
-  | { scene: "theater"; id: "replay"; date: string; headline: string; line: string; timeline: TheaterTimeline | null });
+  | { scene: "battle"; id: "camps"; scope: string; hope: number | null; camps: { side: "bullish" | "bearish" | "neutral"; label: string; value: string; sub: string }[]; note: string; fresh: string; ranking: StockRank[] }
+  | { scene: "theater"; id: "replay"; date: string; headline: string; line: string; hope: number | null; timeline: TheaterTimeline | null });
 
 export const CAMP_LABEL = { bullish: "희망군", bearish: "절망군", neutral: "중립 관찰석" } as const;
 
@@ -59,6 +60,7 @@ export function buildSceneBoard(input: {
     const s = input.summary;
     return {
       ...common, scene: "battle", id: "camps", title: "희망·공포 비교", scope: input.stock?.name ?? "전체 커뮤니티",
+      hope: s.hope_ratio,
       camps: SIDE_ORDER.map((side) => ({
         side, label: CAMP_LABEL[side],
         value: side === "neutral" ? `${s.neutral}건` : percent(side === "bullish" ? s.hope_ratio : s.fear_ratio),
@@ -73,7 +75,7 @@ export function buildSceneBoard(input: {
   return {
     ...common, scene: "theater", id: "replay", title: "오늘의 개미극장", date: `기록 · ${input.date}`,
     headline: r ? worldHeadline(r.overall) : "이 구간은 기록이 없습니다",
-    timeline: input.timeline ?? null,
+    hope: r && !sampleQuality(r.overall).limited ? r.overall.hope_ratio : null, timeline: input.timeline ?? null,
     line: r ? `${input.corrected ? "보정 구간 · " : ""}분석 표본 ${r.overall.total}건 · 공포 ${percent(r.overall.fear_ratio)} / 희망 ${percent(r.overall.hope_ratio)}` : ""
   };
 }

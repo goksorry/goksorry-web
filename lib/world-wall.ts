@@ -62,11 +62,13 @@ export function wallFit(w: number, h: number, options: { plaza: boolean; theater
   const hud = short && !options.theater ? 0 : Math.max(0, options.hudBottom);
   const sectioned = options.layout === "sectioned";
   const zoomed = options.plaza && sectioned && !options.overview;
-  const viewW = zoomed ? 6.7 : options.theater && sectioned ? 17.6 : !options.plaza && sectioned ? 12 : 23.2;
+  const battle = !options.plaza && !options.theater;
+  const viewW = zoomed ? 6.7 : options.theater && sectioned ? 14.1 : battle ? sectioned ? 13.1 : 19.2 : 23.2;
   // Depth of floor that must stay visible above the bottom HUD.
   // The near theater row and its chair backs project farther down than the flat-wall estimate.
-  const floorZ = options.theater ? 12 : !options.plaza ? 8.5 : sectioned ? 7 : short ? .5 : 2;
-  const viewV = TOP + floorZ * WALL_SIN;
+  const floorZ = options.theater ? 7.2 : !options.plaza ? 8.5 : sectioned ? 7 : short ? .5 : 2;
+  // The higher court camera keeps the back row, players and visitor on separate sight lines.
+  const viewV = battle ? sectioned ? 17.3 : 14.95 : TOP + floorZ * WALL_SIN;
   const availH = Math.max(1, h - hud);
   const ppu = Math.min(w / viewW, availH / viewV);
   // Width-limited fits give the spare height to the floor; the overview centres instead.

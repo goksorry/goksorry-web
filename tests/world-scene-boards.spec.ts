@@ -2,7 +2,10 @@ import { expect, test } from "@playwright/test";
 import { worldRows } from "./world-fixture";
 import { buildWorldFrame, type WorldFrame } from "../lib/world";
 import { SCENE_BOARDS, buildSceneBoard, stockRanking, type BoardScene } from "../lib/world-scene-boards";
-import { CAST_FADE_SECONDS, castFade, correctReplay, interpolateFrame, theaterEvidenceQuery, theaterTimeline, traceLines } from "../lib/world-theater";
+import { theaterAction, theaterReaction, type TheaterMode } from "../lib/world-theater-action";
+import { THEATER_ACTORS } from "../lib/world-theater-cast";
+import { LINE_SECONDS, theaterProgram } from "../lib/world-theater-show";
+import { THEATER_SECONDS, theaterSlotIndex, CAST_FADE_SECONDS, castFade, correctReplay, interpolateFrame, theaterEvidenceQuery, theaterTimeline, traceLines } from "../lib/world-theater";
 
 const art = { src: "/images/overview-regimes/overview-regime-neutral-light.webp", label: "중립" };
 
@@ -127,4 +130,51 @@ test("theater evidence asks the feed for one side as of the recorded time, in th
   expect(Object.fromEntries(all)).toEqual({ hours: "6", limit: "3", offset: "0", asOf: "2026-11-15T15:20:30.000Z", sentiment: "bearish", channels: "", symbol: "" });
   const scoped = new URLSearchParams(theaterEvidenceQuery({ recordedAt: "2026-11-15T15:20:30.000Z", community: "dc", symbol: "AAPL" }, "neutral", 5));
   expect([scoped.get("channels"), scoped.get("symbol"), scoped.get("limit"), scoped.get("sentiment")]).toEqual(["dc", "AAPL", "5", "neutral"]);
+});
+
+test("theater highlights use real readings, skip thin samples and spend the whole show on the recorded span", () => {
+  const frame = buildWorldFrame(worldRows());
+  const reading = (bullish: number, total = 100) => ({ ...frame, overall: {
+    ...frame.overall, total, bullish, bearish: total - bullish, neutral: 0,
+    hope_ratio: bullish / total, fear_ratio: 1 - bullish / total
+  } });
+  const slots = correctReplay(day([null, reading(47), reading(60), null, reading(1, 1), reading(40), reading(47), reading(59), null, null])).slots;
+  const program = theaterProgram(slots);
+  expect(program.marks).toEqual([
+    { slot: 5, label: "공포 최고", value: "60.0%", side: "bearish" },
+    { slot: 2, label: "희망 최고", value: "60.0%", side: "bullish" },
+    { slot: 7, label: "1시간 최대 변화", value: "희망 +12.0%p" }
+  ]);
+  expect(program.shifts.slice(0, 7)).toEqual(Array(7).fill(null));
+  expect(program.shifts[7]).toBe("1시간 전보다 희망 +12.0%p");
+  expect(theaterSlotIndex({ slots }, program.start)).toBe(1);
+  expect(theaterSlotIndex({ slots }, program.end)).toBe(7);
+  expect((program.end - program.start) / program.rate).toBeCloseTo(THEATER_SECONDS);
+  expect(theaterProgram(correctReplay(day([null, null])).slots).marks).toEqual([]);
+  const single = theaterProgram(correctReplay(day([null, reading(50), null])).slots);
+  expect(single.marks.map((m) => m.label)).toEqual(["마지막 기록"]);
+  expect(single.rate).toBeGreaterThan(0);
+});
+
+test("mixed theater plays a duet, changes leads with the records and rests when paused", () => {
+  const frame = buildWorldFrame(worldRows());
+  const slots = correctReplay(day(Array.from({ length: 144 }, (_, i) => {
+    const hope = i < 24 ? .46 : .49;
+    return { ...frame, overall: { ...frame.overall, hope_ratio: hope, fear_ratio: 1 - hope } };
+  }))).slots;
+  const { lines, rate } = theaterProgram(slots);
+  expect(rate).toBe(1);
+  expect(lines.length * LINE_SECONDS).toBe(THEATER_SECONDS);
+  expect(lines.slice(0, 4).map((l) => l.side)).toEqual(["bearish", "bullish", "bullish", "bearish"]);
+  expect(lines[2].accent).toBe(true);
+  expect(new Set(lines.map((l) => l.gesture)).size).toBe(4);
+  const act = (seconds: number, mode: TheaterMode) => theaterAction(THEATER_ACTORS[0], -.08, lines[0], seconds, mode, { howl: 4 });
+  const first = act(.65, "play");
+  expect(first.x).toBeGreaterThan(THEATER_ACTORS[0].x);
+  expect(first.lift).toBeGreaterThan(.2);
+  expect(first.pose).toMatch(/^howl-/);
+  expect(act(.65, "still")).toEqual(act(2, "still"));
+  expect(act(.65, "still")).toMatchObject({ lift: 0, pose: "idle", x: THEATER_ACTORS[0].x });
+  expect(theaterReaction(-3.4, 3.6, lines[0], .9).lift).toBeGreaterThan(0);
+  expect(theaterReaction(1.7, 3.6, lines[0], .9).lift).toBe(0);
 });

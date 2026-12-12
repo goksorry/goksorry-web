@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { ballAt, ballRest, playerAt, startRally, COIN_RADIUS } from "../lib/world-battle-rally";
 import antAtlas from "../components/world/ant-atlas.json";
 import { BATTLE_CROWD, EMOTES, SIDE_VARIANT, battleFrontSignal, battleLayoutKey, battlePose, campSpots, createBattleCrowd, emoteFrame, emoteFrames, emoteSpan, planCamps, type BattleAnt, type BattleCounts } from "../lib/world-battle-crowd";
 import { antFrameCandidates, inView, type CrowdView, type EmoteLoop } from "../lib/world-crowd";
@@ -20,15 +21,21 @@ const spotOf = (a: BattleAnt, view: CrowdView | null = null) => campSpots(a.side
 const DESKTOP: CrowdView = { cx: 0, halfW: 13.3, camZ: 27.115, dist: 32, zoomed: false };
 const PHONE: CrowdView = { cx: 0, halfW: 6, camZ: 27.115, dist: 32, zoomed: false };
 
-test("each camp has room for the whole crowd on its own side of the field, nearest to its rally point first", () => {
+test("each team has room for the whole crowd and the neutral stands stay behind play", () => {
   for (const side of SIDE_ORDER) {
     const spots = campSpots(side), camp = CAMP_X[side];
     expect(spots.length).toBeGreaterThanOrEqual(BATTLE_CROWD.max);
     for (const p of spots) {
       expect(walkable(p, obstacles, .35)).toBe(true);
-      // Fear left, hope right (as the gauge reads), neutral in between, with a clear gap between camps.
-      // Within |x| 5.8, so a portrait phone still frames both camps.
-      if (camp) { expect(p.x * camp).toBeGreaterThanOrEqual(2.6); expect(p.x * camp).toBeLessThanOrEqual(5.8); } else expect(Math.abs(p.x)).toBeLessThanOrEqual(1.6);
+      // Neither front row crosses the net. Both tiers of the grandstand sit beyond the back line.
+      if (camp) {
+        expect(p.x * camp).toBeGreaterThanOrEqual(1.1);
+        expect(p.x * camp).toBeLessThanOrEqual(6.6);
+        expect(p.z).toBeGreaterThan(-1.07);
+      } else {
+        expect(Math.abs(p.x)).toBeLessThanOrEqual(5);
+        expect(p.z).toBeLessThan(-1.42);
+      }
       // On the floor every screen shows (the shallowest frame shows z up to 4), never on the visitor's way in.
       expect(p.z).toBeLessThanOrEqual(BATTLE_CROWD.front); expect(p.z).toBeGreaterThanOrEqual(WORLD_BOUNDS.back);
       expect(Math.hypot(p.x - BATTLE_CROWD.start.x, p.z - BATTLE_CROWD.start.z)).toBeGreaterThanOrEqual(BATTLE_CROWD.startGap);
@@ -247,4 +254,51 @@ test("poses resolve to the atlas's loop frames, hope smiling and each camp turne
   // The kneel is drawn facing left and the others right: turned toward the other camp, fear's kneel and hope's loops are mirrored.
   const mirror = (variant: "fear" | "hope", pose: `${EmoteLoop}-1`, lean: number) => antFrameCandidates(variant, pose, 0, 0, lean).find((c) => has(c.key))!.mirror;
   expect([mirror("fear", "howl-1", 1), mirror("fear", "kneel-1", 1), mirror("hope", "dance-1", -1), mirror("hope", "smug-1", -1)]).toEqual([false, true, true, true]);
+});
+
+test("each return meets its jumping ant, crosses the net and ends on the side opposite the stronger sample", () => {
+  const players = (["bearish", "bullish"] as const).flatMap((side) => campSpots(side, PHONE).slice(0, 3).map((p, spot) => ({ ...p, side, spot })));
+  const lengths = new Set<number>();
+  for (const bias of [-.67, 0, .053, .91]) for (let round = 0; round < 6; round++) {
+    const rally = startRally(players, bias, round);
+    const hits = rally.contacts.filter((c) => c.player);
+    lengths.add(hits.length);
+    for (const [i, c] of hits.entries()) {
+      const player = c.player!;
+      if (i) expect(player.side).not.toBe(hits[i - 1].player!.side);
+      rally.time = c.at;
+      const a = playerAt(rally, player, player), b = ballAt(rally);
+      expect(b.side).toBe(player.side);
+      expect(b.smash).toBe(i === hits.length - 1);
+      expect(Math.abs(a.x - b.x)).toBeLessThan(.12);
+      expect(a.z).toBeCloseTo(b.z, 4);
+      expect(a.lift).toBeGreaterThan(.5);
+      expect(a.lift + 1.49 + COIN_RADIUS).toBeCloseTo(b.y, 4);
+    }
+    expect(Math.sign(ballAt(rally, rally.finish).x)).toBe(bias ? -Math.sign(bias) : 0);
+    expect(ballAt(rally, rally.duration)).toMatchObject(ballRest);
+    let nearNet = Infinity;
+    for (let t = 0; t < rally.finish; t += .01) {
+      const p = ballAt(rally, t);
+      if (Math.abs(p.x) < .15) nearNet = Math.min(nearNet, p.y - COIN_RADIUS);
+    }
+    expect(nearNet).toBeGreaterThan(1.32);
+  }
+  expect([...lengths].sort()).toEqual([4, 5, 6]);
+});
+
+test("one team practises alone, missing samples and motion reduction cancel the rally", () => {
+  const crowd = createBattleCrowd();
+  crowd.sync(counts(1, 6, 0), { front: { scope: "one", bias: -1 } });
+  run(crowd, 2);
+  const rally = crowd.rally()!;
+  expect(rally.contacts.filter((c) => c.player).every((c) => c.player?.side === "bearish")).toBe(true);
+  expect(rally.contacts.every((c) => c.x <= 0)).toBe(true);
+  crowd.sync(counts(1, 6, 0), { front: null });
+  expect(crowd.front()).toBeNull(); expect(crowd.rally()).toBeNull();
+  crowd.sync(counts(1, 6, 0), { front: { scope: "other", bias: -1 } });
+  run(crowd, 3);
+  crowd.step(DT, { still: true });
+  expect(crowd.rally()).toBeNull();
+  expect(crowd.ants.every((a) => !a.lift && !a.roll && !a.path.length)).toBe(true);
 });

@@ -389,12 +389,18 @@ for (const viewport of [{ width: 1440, height: 1000 }, { width: 390, height: 844
     await page.screenshot({ path: testInfo.outputPath("theater-hope.png") });
     await page.getByRole("button", { name: "재생", exact: true }).click();
     await expect.poll(async () => (await theaterCast(page)).actors[1].frame, { intervals: [32] }).toMatch(/^hope\.smug-/);
-    await expect.poll(async () => {
-      const [fear, hope] = (await theaterCast(page)).actors;
-      return fear.z > hope.z + 1.8 && fear.sh > hope.sh && hope.state === "crouched";
-    }, { timeout: 12_000 }).toBe(true);
+    // Stop on the first fully reversed record in the same browser frame. A slow GPU plus a second
+    // round trip to click can already have advanced the fixture to its next (tied) section.
+    await page.waitForFunction(() => {
+      const canvas = document.querySelector("canvas") as HTMLCanvasElement & { worldMetrics: RenderMetrics };
+      const [fear, hope] = canvas.worldMetrics.theater();
+      if (fear.z <= hope.z + 1.8 || fear.sh <= hope.sh || hope.state !== "crouched") return false;
+      if (!document.querySelector(".world-record-state")?.textContent?.includes("저장된 심리")) return false;
+      const pause = document.querySelector<HTMLButtonElement>('.world-theater-controls button[aria-label="일시정지"]');
+      pause?.click();
+      return !!pause;
+    }, undefined, { timeout: 12_000 });
     await expect(page.locator(".world-record-state")).toContainText("저장된 심리");
-    await page.getByRole("button", { name: "일시정지", exact: true }).click();
     await expect.poll(async () => (await theaterCast(page)).actors.map((a) => [a.state, a.z])).toEqual([["stand", hope.z], ["crouched", fear.z]]);
     const paused = (await theaterCast(page)).actors;
     expect(paused[0].z).toBeCloseTo(hope.z, 2); expect(paused[1].z).toBeCloseTo(fear.z, 2);
@@ -422,20 +428,25 @@ for (const viewport of [{ width: 1440, height: 1000 }, { width: 390, height: 844
     } }));
     await page.setViewportSize(viewport); await page.goto("/?scene=theater"); await webgl(page);
     await expect(page.locator(".world-record-state")).toHaveText("기록 없음");
+    // Wall time spent rendering screenshots must not advance the spectator past the doorway.
+    await page.clock.pauseAt(new Date(await page.evaluate(() => Date.now()) + 1000));
     const seatState = ({ x, z, state, frame, fade }: Awaited<ReturnType<typeof theaterCast>>["audience"][number]) => ({ x, z, state, frame, fade });
     const fixed = (await theaterCast(page)).audience.map(seatState);
     expect(fixed.map((ant) => ant.state)).toEqual(Array(5).fill("seated"));
-    await page.clock.fastForward(42000);
+    await page.clock.fastForward(40000);
     expect((await theaterCast(page)).audience.map(seatState)).toEqual(fixed);
     const phases = new Set<string>();
     const lastSeat = fixed[4];
     let aisle = false, outThroughDoor = false, inThroughDoor = false;
+    let step = 1000;
     for (let i = 0; i < 150; i++) {
-      await page.clock.fastForward(1000);
+      await page.clock.fastForward(step);
       const { audience, actors } = await theaterCast(page);
       expect(audience.slice(0, 4).map(seatState)).toEqual(fixed.slice(0, 4));
       expect(actors.every((actor) => actor.fade === 0)).toBe(true);
       const ant = audience[4];
+      // Sample the short turn into the doorway before the ant crosses z=0.
+      step = ant.state === "out" && !aisle && ant.z > 0 && ant.z < 4 ? 250 : 1000;
       if (ant.state === "out" && !aisle && ant.x >= THEATER_DOOR.x && ant.z > 0) {
         aisle = true;
         expect(ant.sx).toBeLessThan(viewport.width);
@@ -1022,4 +1033,95 @@ test("own chat line pops over the visitor ant, follows it and fades after a leng
   await expect(bubble).toBeHidden({ timeout: 5_000 });
   await page.evaluate(() => window.dispatchEvent(new CustomEvent("goksorry:chat-own-message", { detail: "가".repeat(100) })));
   await expect(bubble.locator("p")).toHaveAttribute("style", /--bubble-ms: 10000ms/);
+});
+
+test("a mixed, partial day has acting, audience reactions, highlight seeking and a finale at the last record", async ({ page }) => {
+  test.setTimeout(60_000);
+  const frame = await prepareWorld(page);
+  const slots = Array.from({ length: 144 }, (_, i) => {
+    const bullish = i === 2 ? 54 : i === 7 ? 43 : 50;
+    return {
+      bucket_at: new Date(Date.parse(`${worldDate()}T00:00:00+09:00`) + i * 600_000).toISOString(),
+      frame: i >= 12 || i === 4 ? null : { ...frame, overall: { ...frame.overall, total: 100, bullish, bearish: 100 - bullish,
+        neutral: 0, hope_ratio: bullish / 100, fear_ratio: 1 - bullish / 100, mood: "mixed" } }
+    };
+  });
+  await page.route("**/api/internal/world/replay?*", (route) => route.fulfill({ json: { date: worldDate(), slots } }));
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/?scene=theater"); await webgl(page);
+  const line = page.locator(".world-stage-line"), seek = page.getByLabel("극장 시간 탐색", { exact: true });
+  const play = page.getByRole("button", { name: "재생", exact: true });
+  await expect(line).toHaveAttribute("data-side", "bullish");
+  await expect(page.locator(".world-show-context")).toContainText("제1막");
+  const audience = (await theaterCast(page)).audience;
+  await play.click();
+  await expect.poll(async () => {
+    const { actors, audience: next } = await theaterCast(page);
+    return actors.some((a) => a.state === "gesture" && Math.abs(a.x) < 1.5) && next.some((a, i) => a.baseY > audience[i].baseY + .05);
+  }, { intervals: [30], timeout: 9000 }).toBe(true);
+  await expect(line).toHaveAttribute("data-side", "bearish");
+  await page.getByRole("button", { name: /공포 최고 57.0%/ }).click();
+  await expect(seek).toHaveAttribute("aria-valuetext", /^01:10 KST/);
+  await expect(line).toHaveAttribute("data-side", "bearish");
+  await expect(line).toContainText("모자이크");
+  await expect(play).toBeEnabled();
+  await expect(page.locator(".world-show-context")).toContainText("희망 -7.0%p");
+  await page.getByRole("button", { name: /희망 최고 54.0%/ }).click();
+  await expect(seek).toHaveAttribute("aria-valuetext", /^00:20 KST/);
+  await expect(line).toHaveAttribute("data-side", "bullish");
+  await expect(line).toContainText("캡처");
+  await seek.fill("2.3");
+  await play.click();
+  await expect(page.getByRole("button", { name: "PNG 저장", exact: true })).toBeVisible();
+  await expect(seek).toHaveAttribute("aria-valuetext", /^01:50 KST/);
+  await expect(line).toBeVisible();
+  await expect(page.locator(".world-show-context")).toContainText("제6막");
+  await play.click();
+  await expect(seek).toHaveAttribute("aria-valuetext", /^00:00 KST/);
+});
+
+test("coin volleyball has visible receivers, local cheers, direct stock switching and a still court", async ({ page }) => {
+  test.setTimeout(60_000);
+  await prepareWorld(page);
+  const errors: string[] = []; page.on("pageerror", (e) => errors.push(e.message));
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/?scene=battle"); await webgl(page);
+  const read = () => page.locator("canvas").evaluate((el) => {
+    const m = (el as HTMLCanvasElement & { worldMetrics: RenderMetrics }).worldMetrics;
+    const b = m.battleBall();
+    return { b, jumping: m.battle().some((a) => a.state === "jump" && a.sx > 0 && a.sx < el.clientWidth),
+      pop: m.population, teams: [...new Set(m.battle().filter((a) => !a.leaving).map((a) => a.side))] };
+  });
+  const ui = page.locator(".world-court-controls");
+  const picker = page.getByRole("combobox", { name: "전장 종목 변경" });
+  await expect(ui).toBeVisible();
+  const pane = await page.locator('[data-wall-panel="camps"]').boundingBox();
+  expect(pane!.x).toBeGreaterThanOrEqual(0);
+  expect(pane!.x + pane!.width).toBeLessThanOrEqual(390);
+  await expect.poll(async () => (await read()).jumping, { intervals: [45], timeout: 15000 }).toBe(true);
+  const before = await read();
+  for (const [name, team] of [["공포 응원", "bearish"], ["희망 응원", "bullish"]]) {
+    const button = ui.getByRole("button", { name });
+    expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    await button.click();
+    await expect.poll(async () => (await read()).b?.cheering).toBe(team);
+    expect((await read()).pop).toBe(before.pop);
+  }
+  await expect.poll(async () => (await read()).b?.smash, { intervals: [50], timeout: 15000 }).toBeTruthy();
+  await picker.selectOption("S0");
+  await expect(page).toHaveURL(/stock=S0/);
+  await expect(ui).toContainText("삼성전자");
+  await expect(ui.getByRole("button", { name: "공포 응원" })).toBeDisabled();
+  await expect.poll(async () => (await read()).teams).toEqual(["bullish"]);
+  await picker.selectOption("S2"); await picker.selectOption("");
+  await expect(page).not.toHaveURL(/stock=/);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await expect(ui.getByRole("button", { name: /응원/ })).toHaveCount(0);
+  await expect.poll(async () => (await read()).b?.time).toBe(0);
+  const still = await read();
+  await page.waitForTimeout(450);
+  expect(await read()).toEqual(still);
+  await nav(page, "광장").click(); await expect(ui).toHaveCount(0);
+  await nav(page, "심리 전장").click(); await expect(picker).toBeVisible();
+  expect(errors).toEqual([]);
 });

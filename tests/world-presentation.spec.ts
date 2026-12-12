@@ -3,6 +3,7 @@ import { MOVE_MARKER, markerLook } from "../lib/world-move-marker";
 import { CAMP_X, SIDE_ORDER, ratioGauge, crowdCapacity, crowdDistribution, plazaCrowdDistribution, timelineY, recentEvidence, worldHeadline, frameStatus } from "../lib/world-presentation";
 import { WORLD_SCENES, buildWorldFrame, buildWorldReplay, worldSceneOf, worldSummary, type WorldSide } from "../lib/world";
 import { findWorldPath, clearSegment, worldObstacles, walkable, entranceAt, plazaDoorWay, PLAZA_DOOR, PLAZA_ENTRANCES } from "../lib/world-navigation";
+import { THEATER_SEATS } from "../lib/world-theater-cast";
 import { WALL_PANELS } from "../lib/world-wall";
 import { worldRows } from "./world-fixture";
 
@@ -72,9 +73,11 @@ test("click paths go around barricades and never cut obstacle corners", () => {
   for (const to of path) { expect(clearSegment(from, to, obstacles)).toBe(true); expect(walkable(to, obstacles)).toBe(true); from = to; }
   expect(findWorldPath(start, { x: 0, z: 0 }, obstacles)).toEqual([]);
   expect(findWorldPath(start, { x: 99, z: 99 }, obstacles)).toEqual([]);
-  expect(walkable({ x: 0, z: 4.5 }, worldObstacles("theater"))).toBe(false);
+  const theater = worldObstacles("theater");
+  for (const seat of THEATER_SEATS) expect(walkable(seat, theater)).toBe(false);
+  expect(clearSegment({ x: -4, z: 4.8 }, { x: 4.66, z: 4.8 }, theater)).toBe(true);
   expect(walkable({ x: 8, z: 2.6 }, worldObstacles("plaza"))).toBe(false);
-  for (const scene of ["plaza", "battle", "theater"] as const) expect(walkable({ x: 0, z: 3.2 }, worldObstacles(scene))).toBe(true);
+  for (const scene of ["plaza", "battle"] as const) expect(walkable({ x: 0, z: 3.2 }, worldObstacles(scene))).toBe(true);
 });
 
 test("plaza doors stand under the panels, inside their zoomed sections, with a walkable floor in front", () => {

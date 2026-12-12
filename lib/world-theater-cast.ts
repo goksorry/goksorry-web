@@ -23,7 +23,8 @@ const TRIP_ORDER: Trip[] = ["seated", "out", "away", "in"];
 const seat = THEATER_AUDIENCE[THEATER_AUDIENCE.length - 1];
 // Step off the seat toward the cross aisle, turn right, then go behind the doorway's right jamb.
 const route: Point[] = [
-  seat, { x: seat.x, z: 4.8 }, { x: THEATER_DOOR.x, z: 4.8 },
+  seat, { x: seat.x, z: 4.8 }, { x: 4.66, z: 4.8 },
+  { x: 4.66, z: 2.5 }, { x: THEATER_DOOR.x, z: 1.05 },
   { x: THEATER_DOOR.x, z: THEATER_DOOR.insideZ }, { x: THEATER_DOOR.x + 1.25, z: THEATER_DOOR.insideZ }
 ];
 const lengths = route.slice(1).map((end, i) => Math.hypot(end.x - route[i].x, end.z - route[i].z));

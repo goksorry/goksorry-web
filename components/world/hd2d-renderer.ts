@@ -11,9 +11,14 @@ import { stockPierrotArt } from "@/lib/stock-pierrot";
 import { createBoardLayer, type BoardSpec } from "./board-layer";
 import { createLabelLayer, type LabelSpec } from "./label-layer";
 import { createMoveMarker, type MoveMarkerState } from "./move-marker";
+import { theaterAction, theaterReaction } from "@/lib/world-theater-action";
+import type { TheaterLine } from "@/lib/world-theater-show";
+import { createTheaterLights } from "./theater-lights";
 import { castFade } from "@/lib/world-theater";
 import { createTheaterAudience, theaterLead, THEATER_ACTORS, THEATER_AUDIENCE, THEATER_CHAIR, THEATER_DOOR, THEATER_SEATS, THEATER_STAGE } from "@/lib/world-theater-cast";
-import { BATTLE_FLAG_Z, SIDE_VARIANT, battleFrontSignal, battlePose, createBattleCrowd, emoteFrames } from "@/lib/world-battle-crowd";
+import { ballAt, ballRest, cheerWave, type Team } from "@/lib/world-battle-rally";
+import { buildCourt, createCourtEffects } from "./battle-court";
+import { BATTLE_CROWD, PRESSURE_Z, SIDE_VARIANT, battleFrontSignal, battlePose, createBattleCrowd, emoteFrames } from "@/lib/world-battle-crowd";
 import antAtlas from "./ant-atlas.json";
 
 /** `paused` stops everything (hidden tab); `reduced` (prefers-reduced-motion) keeps the visitor's own walk but stops ambient motion. */
@@ -22,7 +27,7 @@ export type RenderState = { frame: WorldFrame; scene: WorldScene; stock: string;
   plazaIndex?: Pick<WallModel["index"], "summary" | "sampleLimited">;
   /** Theater: only the actors fade between recorded and empty slots. */
   absent?: boolean;
-  theaterPlaying?: boolean };
+  theaterPlaying?: boolean; theaterLine?: TheaterLine; theaterPreview?: boolean };
 export type WallMetrics = { rects: Record<string, WallRect>; drawn: Record<string, string>; /** Boards showing the loading sweep, read live. */ readonly shimmer: string[]; body: number; ppu: number; section: number; overview: boolean; settled: boolean; front: number; yaw: number;
   /** Zoomed section view only: whether the frame is following the visitor (false while it walks to a section chosen by hand), and how far it is panned off the section's centre for it (world units). */
   follow: boolean; pan: number;
@@ -43,6 +48,7 @@ export type RenderMetrics = { renders: number; frames: number[]; cpu: number[]; 
    * playing), whether they are walking off, and how much of them is drawn. */
   battle: () => (AntMetric & { id: string; side: WorldSide; spot: number; leaving: boolean; emote: string | null; fade: number })[];
   battleFront: () => { x: number; sx: number; sy: number; phase: string } | null;
+  battleBall: () => { x: number; y: number; z: number; sx: number; sy: number; time: number; side: WorldSide; smash: boolean; cheering?: Team } | null;
   /** Plaza crowd ants, NPCs and other viewers' (empty elsewhere): floor position, state, 8-way facing (ANT_DIRS index) and screen point of the body;
    * the turnover phase it is in (`trip`), how many trips its slot has made (`lap`) and how much of it is drawn (`fade`, 0 hidden). */
   crowd: () => (AntMetric & { id: string; peer: boolean; leaving: boolean; trip: "out" | "away" | "in" | null; lap: number; fade: number })[];
@@ -66,6 +72,7 @@ export type WorldRenderer = {
   setVisitorTag: (text: string | null) => void;
   /** Page font for painted labels. */
   setFont: (family: string) => void;
+  cheer: (team: Team) => void;
   move: (x: number, z: number) => void;
   click: (x: number, y: number) => void;
   /** Other viewers in this plaza room; their ants walk in, follow the points they share and walk off when they go. */
@@ -87,6 +94,7 @@ export async function createWorldRenderer(canvas: HTMLCanvasElement, initial: Re
   panels?: (rects: Record<string, WallRect> | null) => void;
   avatar?: (x: number, y: number, position: Point) => void;
   step?: () => void;
+  hit?: (smash: boolean) => void;
   /** The zoomed section view wants to show another wall section because the visitor walked into it. The owner of the view answers with setView. */
   section?: (section: WallSection) => void;
   failure?: () => void;
@@ -153,22 +161,28 @@ export async function createWorldRenderer(canvas: HTMLCanvasElement, initial: Re
   const paperMat = material(tile(1, 1), 0xb3a991), glowMat = material(null, 0xe2b87c, 0x67401b);
   const redMat = material(null, 0xb46450, 0x3e110a), curtainMat = material(tile(0, 1), 0x52383c);
   const goldMat = material(tile(0, 1), 0xd2ad66, 0x2a1c08);
+  const velvet = material(null, 0x751731, 0x220510), hem = material(null, 0x9e253a, 0x490b17);
+  const carpet = material(tile(1, 1, 4), 0x63243a, 0x10050e), brass = material(null, 0xc9853c, 0x562506);
+  const boardsMat = material(tile(0, 1, 3), 0xb4794f, 0x432111), bulbs = material(null, 0xffc472, 0xffb449);
+  let lights: ReturnType<typeof createTheaterLights> | undefined;
   const staticRoot = new THREE.Group(); scene.add(staticRoot);
   let room = new THREE.Group(); staticRoot.add(room);
   const mesh = (g: THREE.BufferGeometry, m: THREE.Material, x: number, y: number, z: number, target = room) => {
     const o = new THREE.Mesh(g, m); o.position.set(x, y, z); o.castShadow = true; o.receiveShadow = true; target.add(o); return o;
   };
   const box = (x: number, y: number, z: number, w: number, h: number, d: number, m: THREE.Material, target = room) => mesh(new THREE.BoxGeometry(w, h, d), m, x, y, z, target);
-  const battleFlag = new THREE.Group(); battleFlag.visible = false; scene.add(battleFlag);
-  const flagY = 1.73;
-  const flagCloth = new THREE.MeshBasicMaterial({ color: 0xd2c7a4 }); materials.push(flagCloth);
-  const pennant = new THREE.Shape();
-  pennant.moveTo(-.36, 0); pennant.lineTo(0, .14); pennant.lineTo(.36, 0); pennant.lineTo(.36, .49); pennant.lineTo(-.36, .49); pennant.closePath();
-  mesh(new THREE.ShapeGeometry(pennant), flagCloth, 0, flagY, .045, battleFlag);
-  box(0, 1.13, 0, .065, 2.26, .06, metalMat, battleFlag);
-  box(0, flagY + .49, .035, .81, .055, .07, metalMat, battleFlag);
-  box(0, .045, 0, .26, .09, .22, darkMat, battleFlag);
-  battleFlag.children.forEach((part) => { part.castShadow = false; });
+  const clay = material(tile(0, 1, 3), 0xe34348, 0x4b0e13), ochre = material(tile(0, 1, 3), 0xffb238, 0x4c2604);
+  const tape = material(null, 0xffedc8, 0x705432);
+  let court: ReturnType<typeof createCourtEffects> | undefined;
+  let cheer: { team: Team; age: number } | null = null;
+  let lastHit: object | undefined;
+  const heights = new Float32Array(MAX_ANTS);
+  // Walkers changing sides and visitors step up onto the same tiers as the neutral spectators.
+  const courtFloor = (x: number, z: number) => {
+    if (Math.abs(x) > 6.2) return 0;
+    const rise = (edge: number) => Math.min(1, Math.max(0, (edge - z) / .33));
+    return .045 + .42 * rise(-1.18) + .44 * rise(-2.16);
+  };
   const arch = (x: number, z: number, width: number, height: number) => {
     const shape = new THREE.Shape(); const r = width / 2;
     shape.moveTo(-r, 0); shape.lineTo(-r, height - r); shape.absarc(0, height - r, r, Math.PI, 0, true); shape.lineTo(r, 0); shape.lineTo(-r, 0);
@@ -270,11 +284,6 @@ export async function createWorldRenderer(canvas: HTMLCanvasElement, initial: Re
       const portrait = id === "pierrot";
       box(p.x, p.y, -4.94, p.w + (portrait ? .5 : .24), p.h + (portrait ? .5 : .24), .1, portrait ? goldMat : metalMat);
     }
-    if (!plaza) {
-      arch(0, -4.9, 2.3, 3.4);
-      box(0, 4.3, -4.65, 2.9, .8, .18, metalMat);
-      for (let i = 0; i < 5; i++) box(-.9 + i * .45, 4.3, -4.5, .14, .1, .02, glowMat);
-    }
     cable([new THREE.Vector3(-11, 10.1, -3.4), new THREE.Vector3(-3, 9.7, -2.9), new THREE.Vector3(4, 9.9, -3), new THREE.Vector3(11, 10.2, -3.5)]);
     // Lived-in details, kept outside walkable routes.
     for (let i = 0; i < 8; i++) {
@@ -282,26 +291,66 @@ export async function createWorldRenderer(canvas: HTMLCanvasElement, initial: Re
       box(x, .25, z, .7, .5, .5, woodMat);
       box(x, .51, z, .08, .03, .53, metalMat);
     }
-    for (let i = 0; i < 18; i++) {
+    for (let i = 0; plaza && i < 18; i++) {
       const paper = box(-9 + (i * 47 % 180) / 10, .018, -2 + (i * 31 % 85) / 10, .24, .012, .34, paperMat);
       paper.rotation.y = i * 2.4; paper.castShadow = false;
     }
-    for (let i = 0; i < 8; i++) box(-4 + i * 1.1, .006, 5.8, .65, .008, .06, metalMat);
+    for (let i = 0; plaza && i < 8; i++) box(-4 + i * 1.1, .006, 5.8, .65, .008, .06, metalMat);
     if (state.scene === "battle") {
-      for (let i = 0; i < 4; i++) { const p = box(0, .7, -.9 + i * .7, .65, 1.25, .5, woodMat); p.rotation.z = (i % 2 ? 1 : -1) * .15; }
-      for (let i = -3; i <= 3; i++) box(i * .56, .008, BATTLE_FLAG_Z, .32, .012, i === 0 ? .19 : .08, i < 0 ? redMat : i > 0 ? glowMat : paperMat).castShadow = false;
-      // Camp flags: red over the fear camp, amber over the hope camp, each on its CAMP_X side.
-      for (const side of ["bearish", "bullish"] as const) { const sign = CAMP_X[side]; box(sign * 5.5, 1.8, -.5, .08, 3.6, .08, metalMat); box(sign * 5.1, 3.2, -.5, .8, .6, .04, side === "bullish" ? glowMat : redMat); }
+      buildCourt(box, darkMat, woodMat, metalMat, clay, ochre, tape, bulbs);
+      if (!court) { court = createCourtEffects(); scene.add(court.group); }
     } else if (state.scene === "theater") {
       const { x, z, width, depth, height } = THEATER_STAGE;
+      const front = z + depth / 2;
+      // Red velvet, brass footlights and a star cloth behind the actors.
       box(x, height / 2, z, width, height, depth, woodMat);
-      for (const sign of [-1, 1]) for (let i = 0; i < 5; i++) box(sign * (4.5 - i * .24), 2.7, -2.8 + i * .09, .3, 4.5, .4, curtainMat);
+      box(0, height - .025, z, width, .06, depth, boardsMat);
+      box(0, .35, front, width, .58, .08, velvet);
+      for (const y of [.1, .62]) box(0, y, front + .05, width, .065, .05, brass);
+      for (let i = -10; i <= 10; i++) box(.465 * i, .36, front + .065, .11, .11, .055, bulbs).rotation.z = Math.PI / 4;
+      box(0, 2.7, -3.65, 9.15, 4.3, .15, darkMat);
+      for (let i = 0; i < 52; i++) {
+        const r = i % 5 ? .035 : .085;
+        box(Math.sin(i * 6.78) * 3.61, 1.12 + (i * 2.033) % 3.68, -3.55, r, r, .02, i % 5 ? brass : bulbs).rotation.z = Math.PI / 4;
+      }
+      box(0, 4.87, -3.28, 9.65, .28, .32, velvet);
+      box(0, 4.75, -3.11, 9.65, .06, .05, brass);
+      for (const sign of [-1, 1]) {
+        // Bunched folds pulled back by a gold sash on each side of the stage.
+        for (let i = 0; i < 7; i++) {
+          const fold = i / 6, cx = sign * (4.83 - fold * .92);
+          const fabric = i % 2 ? hem : velvet;
+          const a = box(cx - sign * .19 * fold, 3.71, -2.77 + i * .043, .27, 2.54, .36, fabric);
+          a.rotation.z = sign * .17 * fold;
+          const b = box(cx - sign * .1 * fold, 1.58, -2.75 + i * .043, .25, 1.84, .36, fabric);
+          b.rotation.z = -sign * .18 * fold;
+        }
+        box(sign * 4.42, 2.49, -2.23, 1.2, .16, .2, brass);
+        box(sign * 4.05, 2.25, -2.21, .09, .43, .14, brass).rotation.z = -sign * .29;
+        box(sign * 3.48, 4.85, -3.13, .43, .33, .39, metalMat);
+        box(sign * 3.48, 4.69, -3.02, .34, .08, .36, bulbs);
+        // Marquee around the score board, and tall matching curtains on the wings.
+        box(sign * 5.88, 6.6, -4.8, .26, 3.85, .2, brass);
+        for (let i = 0; i < 9; i++) box(sign * 5.88, 4.99 + i * .4, -4.68, .115, .115, .06, bulbs);
+        for (let i = 0; i < 8; i++) box(sign * (6.24 + i * .28), 5.78, -4.61, .32, 6.35, .32 + i % 2 * .32, i % 2 ? velvet : hem);
+        box(sign * 7.2, 2.7, -4.26, 2.28, .12, .1, brass);
+      }
+      box(0, 8.5, -4.8, 12, .23, .2, brass);
+      for (let i = -14; i <= 14; i++) box(i * .4, 8.5, -4.67, .115, .115, .05, bulbs);
+      box(0, .006, 4.02, 10, .015, 8.9, carpet);
+      for (const sign of [-1, 1]) box(sign * 4.86, .018, 4.02, .058, .008, 8.9, brass);
       const chair = THEATER_CHAIR;
       for (const { x, z } of THEATER_SEATS) {
         box(x, chair.seatY - .2, z, chair.width, .4, chair.depth, woodMat);
-        box(x, .3 + chair.backHeight / 2, z + chair.backZ, chair.width, chair.backHeight, chair.backDepth, curtainMat);
+        box(x, .3 + chair.backHeight / 2, z + chair.backZ, chair.width, chair.backHeight, chair.backDepth, velvet);
+        box(x, 1.06, z + chair.backZ, chair.width, .05, .18, brass);
+        box(x, .7, z + chair.backZ + .078, .98, .51, .02, hem);
+        box(x, .7, z + chair.backZ + .1, .105, .105, .03, brass).rotation.z = Math.PI / 4;
       }
+      if (!lights) { lights = createTheaterLights(); scene.add(lights.group); }
     }
+    if (court) court.group.visible = state.scene === "battle";
+    if (lights) lights.group.visible = theater;
     // Merge static architecture by material. Sprite crowd remains one instanced draw.
     room.updateMatrixWorld(true);
     const groups = new Map<THREE.Material, THREE.BufferGeometry[]>();
@@ -379,8 +428,8 @@ if (vAntFade < .999) { ivec2 cell = ivec2(mod(gl_FragCoord.xy, 4.)); if ((ANT_BA
   };
   const seatedFrame: AntFrame = { rect: FRAMES["neutral.sit.b"]!, mirror: false, posed: true, key: "neutral.sit.b" };
   const theaterSize = THEATER_ACTORS.length + THEATER_AUDIENCE.length;
-  let audience = createTheaterAudience(), lead = 0, actingFor: WorldSide | null = null, actingTime = 0;
-  const actorStance = THEATER_ACTORS.map(() => ({ stretch: 1, roll: 0, pose: "idle" as AntPose }));
+  let audience = createTheaterAudience(), lead = 0, actingFor: string | null = null, actingTime = 0;
+  const actorStance = THEATER_ACTORS.map((actor) => theaterAction(actor, 0, undefined, 0, "still", {}));
   const theaterAnts: { point: Point; baseY: number; state: string; dir: number }[] = [];
   const crowd = createCrowd();
   // 심리 전장: camp formations, front-line action and the atlas's emotion loops.
@@ -394,8 +443,8 @@ if (vAntFade < .999) { ivec2 cell = ivec2(mod(gl_FragCoord.xy, 4.)); if ((ANT_BA
   const crowdDoors: CrowdDoor[] = PLAZA_ENTRANCES.map((e) => ({ x: e.x, z: e.z, legs: plazaDoorWay(e, e.x < 0 ? -1 : 1) }));
   const DOOR_DARK = new THREE.Color(0x121b20);
   const dummy = new THREE.Object3D(), color = new THREE.Color(), right = new THREE.Vector3();
-  const theaterVisitor: Point = { x: -1.7, z: 2.45 };
-  const position: Point = initial.scene === "theater" ? { ...theaterVisitor } : { x: 0, z: initial.scene === "plaza" ? .4 : 3.2 };
+  const theaterVisitor: Point = { x: -4.65, z: 2.45 };
+  const position: Point = initial.scene === "theater" ? { ...theaterVisitor } : initial.scene === "battle" ? { ...BATTLE_CROWD.start } : { x: 0, z: .4 };
   // `cast`: opacity of the theater actors (see RenderState.absent).
   let cast = initial.absent ? 0 : 1;
   let path: Point[] = [], roster: CrowdMember[] = [], peers: PlazaPeer[] = [], lastTime = 0, lastRender = 0, disposed = false;
@@ -453,12 +502,19 @@ if (vAntFade < .999) { ivec2 cell = ivec2(mod(gl_FragCoord.xy, 4.)); if ((ANT_BA
     if (next !== current) { asked = next; events.section?.(next); }
   }
   const metrics: RenderMetrics = { renders: 0, frames: [], cpu: [], gpu: [], calls: 0, triangles: 0, renderer: "", population: 0, wall: null, atlas: "", puffs: 0, antSize: 1, cast: 1, band: "neutral", bright: false,
-    battle: () => state.scene === "battle" ? battle.ants.map((a, i) => ({ ...antMetric(i, a.x, a.z, a.path.length ? "walk" : a.emote ? "emote" : "stand", a.dir8), id: a.id, side: a.side, spot: a.spot, leaving: a.leaving, emote: a.emote?.loop ?? null, fade: a.fade })) : [],
+    battle: () => state.scene === "battle" ? battle.ants.map((a, i) => ({ ...antMetric(i, a.x, a.z, a.path.length || a.moved ? "walk" : a.lift ? "jump" : a.emote ? "emote" : "stand", a.dir8, heights[i]), id: a.id, side: a.side, spot: a.spot, leaving: a.leaving, emote: a.emote?.loop ?? null, fade: a.fade })) : [],
     battleFront: () => {
       const line = state.scene === "battle" ? battle.front() : null;
       if (!line) return null;
-      const p = project(corner.set(line.x, flagY + .25, BATTLE_FLAG_Z));
+      const p = project(corner.set(line.x, .26, PRESSURE_Z));
       return { ...line, sx: p.x, sy: p.y };
+    },
+    battleBall: () => {
+      if (state.scene !== "battle" || !battle.front()) return null;
+      const rally = battle.rally();
+      const { x, y, z, time, side, smash } = rally ? ballAt(rally) : { ...ballRest, time: 0, side: "neutral" as const, smash: false };
+      const p = project(corner.set(x, y, z));
+      return { x, y, z, sx: p.x, sy: p.y, time, side, smash, cheering: cheer?.team };
     },
     crowd: () => state.scene === "plaza" ? crowd.ants.map((a, i) => ({ ...antMetric(i, a.x, a.z, a.state, a.dir8), id: a.id, peer: a.peer, leaving: a.exit !== 0 || !!a.trip?.drop, trip: a.trip?.phase ?? null, lap: a.lap, fade: a.fade })) : [],
     theater: () => state.scene === "theater" ? theaterAnts.map(({ point, baseY, state, dir }, i) => ({
@@ -513,6 +569,12 @@ if (vAntFade < .999) { ivec2 cell = ivec2(mod(gl_FragCoord.xy, 4.)); if ((ANT_BA
   const yawTarget = () => {
     // The phone overview exists to show the whole wall: it stays frontal wherever the visitor stands.
     if (state.scene === "theater" || (state.scene === "plaza" && view.overview)) return 0;
+    // Centre the court while the spectator is in view. Follow only when they walk into a wing.
+    if (state.scene === "battle") {
+      const edge = viewHalf(crowdView(), position.z);
+      const excess = Math.sign(position.x) * Math.max(0, Math.abs(position.x) - edge);
+      return -excess * .023;
+    }
     const close = zoomed(), reach = close ? ZOOM_REACH : 10;
     let max = close ? ZOOM_YAW : 10 * Math.PI / 180;
     // Very wide frames turn less so the frame edge stays on the built wall (x within ±33).
@@ -520,10 +582,11 @@ if (vAntFade < .999) { ivec2 cell = ivec2(mod(gl_FragCoord.xy, 4.)); if ((ANT_BA
     return Math.max(-1, Math.min(1, (aimCx() - position.x) / reach)) * max || 0;
   };
   /** Deepest floor z the frame shows above the bottom HUD (camera at rest). */
+  const eye = () => state.scene === "battle" ? view.layout === "sectioned" ? 17.4 : 12.8 : CAMERA_HEIGHT;
   function visibleFront() {
     const hud = height < WALL_SHORT_STAGE && state.scene !== "theater" ? 0 : Math.max(0, view.hudBottom);
     const y = (fit.bottom + hud / fit.ppu - WALL_Y0) / WALL_COS; // height on the wall plane at the frame's lower edge
-    const depth = y >= 0 ? 0 : -y * CAMERA_DISTANCE / (CAMERA_HEIGHT - y);
+    const depth = y >= 0 ? 0 : -y * CAMERA_DISTANCE / (eye() - y);
     return Math.max(state.scene === "plaza" ? .8 : 4, Math.min(7, WALL_PANEL_Z + depth));
   }
   function applyCamera() {
@@ -531,10 +594,10 @@ if (vAntFade < .999) { ivec2 cell = ivec2(mod(gl_FragCoord.xy, 4.)); if ((ANT_BA
     // WALL_COS like the former tilted view, so wallFit / projectPanel still describe the rest pose.
     const near = .5, k = near / CAMERA_DISTANCE;
     camera.projectionMatrix.makePerspective(-lens.halfW * k, lens.halfW * k,
-      ((lens.top - WALL_Y0) / WALL_COS - CAMERA_HEIGHT) * k, ((lens.bottom - WALL_Y0) / WALL_COS - CAMERA_HEIGHT) * k, near, 140);
+      ((lens.top - WALL_Y0) / WALL_COS - eye()) * k, ((lens.bottom - WALL_Y0) / WALL_COS - eye()) * k, near, 140);
     camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
     // `orbit` blends the two poses: 1 = orbit the wall pivot, 0 = turn in place and slide toward the visitor.
-    camera.position.set(lens.cx + orbit * CAMERA_DISTANCE * Math.sin(yaw) - (1 - orbit) * CAMERA_SLIDE * yaw, CAMERA_HEIGHT,
+    camera.position.set(lens.cx + orbit * CAMERA_DISTANCE * Math.sin(yaw) - (1 - orbit) * CAMERA_SLIDE * yaw, eye(),
       WALL_PANEL_Z + CAMERA_DISTANCE * (orbit * Math.cos(yaw) + 1 - orbit));
     camera.rotation.set(0, yaw, 0); camera.updateMatrixWorld();
     const plaza = state.scene === "plaza";
@@ -655,17 +718,20 @@ if (vAntFade < .999) { ivec2 cell = ivec2(mod(gl_FragCoord.xy, 4.)); if ((ANT_BA
     } else if (state.scene === "battle") {
       // The camps keep to the floor the frame shows (a portrait phone frames only the middle of the field).
       battle.frame(crowdView(), { instant: state.reduced });
-      if (!state.paused) battle.step(dt, { still: state.reduced });
+      if (!state.paused) battle.step(elapsed, { still: state.reduced });
       const env = { obstacles, front, visitor: position, view: crowdView() };
       battlePeers.sync(roster, env);
       if (ambient()) battlePeers.step(dt, env);
       ants.count = shadows.count = visitorIndex() + 1;
     } else if (theater && ambient()) audience.step(elapsed);
     const battleLine = state.scene === "battle" ? battle.front() : null;
-    battleFlag.visible = battleLine !== null;
-    if (battleLine) {
-      battleFlag.position.set(battleLine.x, 0, BATTLE_FLAG_Z);
-      flagCloth.color.setHex(battleLine.x < -.15 ? 0xe9ba72 : battleLine.x > .15 ? 0xd87766 : 0xd2c7a4);
+    const rally = state.scene === "battle" ? battle.rally() : null;
+    const ball = rally && ballAt(rally);
+    if (state.scene === "battle") {
+      if (cheer && !state.paused && (cheer.age += elapsed) >= 1.7) cheer = null;
+      if (ball?.hit.player && ball.hit !== lastHit && ambient()) events.hit?.(ball.smash);
+      lastHit = ball?.hit;
+      court?.draw(rally, battleLine, cheer);
     }
     let cueCount = 0, puffs = 0;
     const size = metrics.antSize = antSize();
@@ -701,48 +767,46 @@ if (vAntFade < .999) { ivec2 cell = ivec2(mod(gl_FragCoord.xy, 4.)); if ((ANT_BA
     // In the battle the peers' instances follow the camp ants'.
     const walkers = peerCrowd(), firstPeer = state.scene === "battle" ? battle.ants.length : 0;
     if (theater) {
-      const animate = ambient() && !!state.theaterPlaying;
+      const line = state.theaterLine;
+      const mode = !ambient() || state.absent ? "still" : state.theaterPlaying || line?.highlight ? "play" : state.theaterPreview ? "preview" : "still";
+      const cue = `${mode}-${line?.id}-${line?.side}-${line?.highlight}`;
+      actingTime = actingFor === cue ? actingTime + elapsed : 0;
+      actingFor = cue;
       if (!state.absent) {
-        const target = theaterLead(sum), ease = animate ? 1 - Math.exp(-12 * dt) : 1;
-        const winner = target > 0 && (sum.hope_ratio ?? 0) >= .65 ? "bullish" : target < 0 && (sum.fear_ratio ?? 0) >= .65 ? "bearish" : null;
-        const gesture = animate ? winner : null;
-        actingTime = gesture === actingFor ? actingTime + dt : 0;
-        actingFor = gesture;
-        lead = Math.abs(lead - target) < .001 ? target : lead + (target - lead) * ease;
+        const target = theaterLead(sum);
+        lead = mode !== "play" || Math.abs(lead - target) < .001 ? target : lead + (target - lead) * (1 - Math.exp(-12 * elapsed));
         for (const [i, actor] of THEATER_ACTORS.entries()) {
-          const stance = actorStance[i], lower = winner && winner !== actor.side;
-          const response = animate && !winner && sum.mood === "mixed" ? (1 + Math.sin(time / 410 + i * Math.PI)) / 2 : 0;
-          stance.stretch += ((lower ? .78 : 1 - .055 * response) - stance.stretch) * ease;
-          stance.roll += ((i === 0 ? -1 : 1) * (lower ? -.13 : .085 * response) - stance.roll) * ease;
-          const loop = actor.side === "bullish" ? "smug" : "howl", step = Math.floor(actingTime % 2.8 / .12) + 1;
-          stance.pose = actingFor === actor.side && step <= (battleLoops[loop] ?? 0) ? `${loop}-${step}` as AntPose : "idle";
+          actorStance[i] = theaterAction(actor, lead, line, actingTime, mode, battleLoops);
         }
       }
+      const trip = audience.spectator();
       for (const [i, actor] of THEATER_ACTORS.entries()) {
-        const { side, x } = actor, z = THEATER_STAGE.z + (side === "bullish" ? lead : -lead) * 1.24;
-        const { stretch, roll, pose } = actorStance[i], baseY = THEATER_STAGE.height;
-        theaterAnts[i] = { point: { x, z }, baseY, state: pose !== "idle" ? "gesture" : stretch < .9 ? "crouched" : "stand", dir: 0 };
+        const { side } = actor, z = THEATER_STAGE.z + (side === "bullish" ? lead : -lead) * 1.24;
+        const action = actorStance[i];
+        const { x, stretch, roll, pose, lift, crouch } = action, baseY = THEATER_STAGE.height + lift;
+        theaterAnts[i] = { point: { x, z }, baseY, state: crouch ? "crouched" : pose !== "idle" ? "gesture" : "stand", dir: 0 };
+        lights!.spot(i, action, z, cast);
+        if (i === (line?.side === "bullish" ? 1 : 0)) lights!.burst(mode === "play" ? line : undefined, action, z, actingTime);
         fades[i] = cast;
         if (cast <= 0) { hide(i); continue; }
         const variant = SIDE_VARIANT[side], frame = frameOf(variant, pose, 0, 0, 1, false);
-        // Equal standing height lets differences in depth read as perspective; gestures keep their authored proportions.
-        const scale = 1.55 * (frame.rect[4] ?? 1) / FRAMES[`${variant}.idle.f`]![3];
+        const scale = 2.27 * (frame.rect[4] ?? 1) / FRAMES[`${variant}.idle.f`]![3];
         placeSprite(i, frame, x, z, scale, baseY, stretch, roll);
         ants.setColorAt(i, color.set("#ffffff"));
-        placeShadow(i, x, z, cast, baseY);
+        placeShadow(i, x, z, cast * (1.42 - lift * .6), THEATER_STAGE.height);
       }
-      const trip = audience.spectator();
       for (const [seat, point] of THEATER_AUDIENCE.entries()) {
         const i = THEATER_ACTORS.length + seat, traveler = i === theaterSize - 1 && !state.reduced ? trip : null;
         const sitting = !traveler || traveler.phase === "seated", at = sitting ? point : traveler.point;
         const dir = sitting ? 4 : facing8(traveler.dx, traveler.dz);
-        const baseY = sitting ? THEATER_CHAIR.seatY - seatedFrame.rect[3] * (1.45 / 235) / WALL_COS * .066 : 0;
+        const reaction = sitting && mode === "play" && line ? theaterReaction(at.x, at.z, line, actingTime) : null;
+        const baseY = sitting ? (reaction?.lift ?? 0) + THEATER_CHAIR.seatY - seatedFrame.rect[3] * (1.45 / 235) / WALL_COS * .066 : 0;
         const fade = traveler?.phase === "away" ? 0 : 1;
         theaterAnts[i] = { point: at, baseY, state: sitting ? "seated" : traveler.phase, dir };
         fades[i] = fade;
         if (fade <= 0) { hide(i); continue; }
         const frame = sitting ? seatedFrame : frameOf("neutral", walkPose(traveler.stride), dir, dir, 1, false);
-        placeSprite(i, frame, at.x, at.z, 1.45 / 235 * (frame.rect[4] ?? 1), baseY);
+        placeSprite(i, frame, at.x, at.z, 1.45 / 235 * (frame.rect[4] ?? 1), baseY, reaction?.stretch, reaction?.roll);
         ants.setColorAt(i, color.set("#ffffff").lerp(DOOR_DARK, Math.min(1, Math.max(0, (WALL_FACE_Z - at.z) * 1.5))));
         if (sitting) {
           dummy.scale.set(0, 0, 0); dummy.updateMatrix(); shadows.setMatrixAt(i, dummy.matrix);
@@ -753,19 +817,36 @@ if (vAntFade < .999) { ivec2 cell = ivec2(mod(gl_FragCoord.xy, 4.)); if ((ANT_BA
     for (let i = theater ? you : 0; i < ants.count; i++) {
       const visitor = i === you;
       if (state.scene === "battle" && !visitor && i < firstPeer) {
-        // A camp ant: standing at its spot (hope smiling), walking to a new camp, or playing an emotion loop. Without ambient
-        // motion it stands still in its plain pose.
-        const b = battle.ants[i], variant = SIDE_VARIANT[b.side], walking = b.path.length > 0, still = !ambient();
+        const b = battle.ants[i], variant = SIDE_VARIANT[b.side], walking = !!b.path.length || b.moved, still = !ambient();
         fades[i] = b.fade;
         if (b.fade <= 0) { hide(i); continue; }
+        const spectator = b.side === "neutral", player = battle.atFront(b);
+        const side = CAMP_X[b.side];
+        const wave = cheer?.team === b.side && !still ? cheerWave(cheer.age, b.spot % 9) : 0;
+        const reaction = !still && ball && !walking ? cheerWave(ball.age, b.spot % 6) : 0;
+        const onBench = spectator && !walking, floor = courtFloor(b.x, b.z);
         let pose = battlePose(still ? { ...b, emote: null } : b, battleLoops, WALK_PHASE * size), dir8 = b.dir8, bright = b.side === "bullish";
-        if (walking) ({ pose, dir8, bright } = antWalkFrame(hasFrame, variant, pose, dir8, b.dir4, bright));
-        const braced = !still && battle.atFront(b) && (battleLine?.phase === "feint" || battleLine?.phase === "press");
-        const bob = (walking ? walkLift(b.stride, WALK_PHASE * size) * .04 : !braced && !b.emote && !still ? Math.sin(time / 2400 + b.build * 53) * .025 : 0) * size;
-        const frame = frameOf(variant, pose, dir8, b.dir4, b.lean, bright), k = frame.rect[4] ?? 1;
-        placeSprite(i, frame, b.x, b.z, b.build * 1.45 / 235 * k * size, bob, braced ? .94 : 1, braced ? CAMP_X[b.side] * .18 : 0);
-        ants.setColorAt(i, color.set("#ffffff"));
-        placeShadow(i, b.x, b.z, b.fade);
+        if (walking) {
+          pose = walkPose(b.stride, WALK_PHASE * size);
+          ({ pose, dir8, bright } = antWalkFrame(hasFrame, variant, pose, dir8, b.dir4, bright));
+        } else if (player && b.lift) {
+          pose = b.side === "bullish" ? "dance-2" : "howl-2";
+        } else if (wave && !player) {
+          pose = b.side === "bullish" ? "dance-3" : "howl-3";
+        }
+        const bounce = still ? 0 : walking ? walkLift(b.stride, WALK_PHASE * size) * .065 :
+          !player ? reaction * (onBench ? .14 : .21) + wave * .54 : wave * .16;
+        const lift = still ? 0 : b.lift + bounce;
+        const lean = onBench && ball ? Math.sign(ball.x - b.x) || b.lean : b.lean;
+        const frame = frameOf(variant, pose, player && b.lift ? 0 : dir8, player && b.lift ? 0 : b.dir4, lean, bright);
+        const base = floor + lift;
+        heights[i] = base;
+        const roll = still ? 0 : player ? b.roll : side * (.13 * wave + .08 * reaction);
+        // Keep a constant contact height through costume changes in the front row.
+        const scale = b.spot < 3 && !spectator ? 1.38 / FRAMES[variant + ".idle.f"]![3] : b.build * (spectator ? 1.11 : 1.26) / 235;
+        placeSprite(i, frame, b.x, b.z, scale * (frame.rect[4] ?? 1), base, still ? 1 : b.stretch, roll);
+        ants.setColorAt(i, color.set(onBench ? "#e7e1dd" : "#ffffff"));
+        placeShadow(i, b.x, b.z, b.fade * (1 - lift * .29), floor);
         continue;
       }
       fades[i] = 1;
@@ -791,7 +872,8 @@ if (vAntFade < .999) { ivec2 cell = ivec2(mod(gl_FragCoord.xy, 4.)); if ((ANT_BA
       const scale = (visitor ? VISITOR_SCALE : (.9 + i % 3 * .06) * 1.45 / 235) * k * size;
       // Standing ants breathe; a sigh sinks and recovers over its span (t counts down from span).
       // Walkers rise as the feet pass and sink into each stride.
-      const bob = (a && a.state === "gaze" && ambient() ? Math.sin(time / 2400 + i * 1.7) * .025 : walking ? walkLift(stride, phase) * .04 : 0) * size;
+      const elevation = state.scene === "battle" ? courtFloor(x, z) : 0;
+      const bob = elevation + (a && a.state === "gaze" && ambient() ? Math.sin(time / 2400 + i * 1.7) * .025 : walking ? walkLift(stride, phase) * .04 : 0) * size;
       // A bright sigh frame shows relief: no sinking or breath.
       const sighing = a && a.state === "sigh" && a.span > 0 && !frame.key.includes("-bright.sigh.") ? 1 - a.t / a.span : -1;
       const tall = placeSprite(i, frame, x, z, scale, bob, sighing >= 0 ? 1 - .06 * Math.sin(Math.PI * sighing) : 1);
@@ -802,7 +884,7 @@ if (vAntFade < .999) { ivec2 cell = ivec2(mod(gl_FragCoord.xy, 4.)); if ((ANT_BA
         if (name) peerTags.push({ id: a.id, text: name, style: "peer", at: { x, y: top, z } });
         const head = project(corner.set(x, top, z)); heads[a.id.slice(5)] = { x: head.x, y: head.y };
       }
-      placeShadow(i, x, z, fade);
+      placeShadow(i, x, z, fade, elevation);
       if (a && fade >= 1 && cueCount < MAX_ANTS) {
         const high = rect[3] * scale / WALL_COS;
         if (a.state === "phone" && !frame.posed && dir4 !== 4) {
@@ -822,7 +904,7 @@ if (vAntFade < .999) { ivec2 cell = ivec2(mod(gl_FragCoord.xy, 4.)); if ((ANT_BA
     (antGeometry.getAttribute("antFade") as THREE.InstancedBufferAttribute).needsUpdate = true;
     // The name tag sits just above the visitor's head. Each door carries its name plate; at a door the visitor stands in front of
     // that plate (a low door is about head high on screen), so the prompt lies on the floor just past its feet instead.
-    const head = (talls[you] ?? 1.73) * 1.04, near = entranceAt(state.scene, position)?.scene;
+    const head = (talls[you] ?? 1.73) * 1.04 + (state.scene === "battle" ? courtFloor(position.x, position.z) : 0), near = entranceAt(state.scene, position)?.scene;
     const tags: LabelSpec[] = [...peerTags, ...visitorTag === null ? [] : [{ id: "visitor", text: visitorTag, style: "name" as const, at: { x: position.x, y: head, z: position.z } }]];
     if (plaza) for (const e of PLAZA_ENTRANCES) {
       tags.push({ id: `door-${e.scene}`, text: e.name, style: "sign", at: { x: e.x, y: SIGN_Y, z: SIGN_Z } });
@@ -883,15 +965,15 @@ if (vAntFade < .999) { ivec2 cell = ivec2(mod(gl_FragCoord.xy, 4.)); if ((ANT_BA
   function update(next: RenderState) {
     const changed = state.scene !== next.scene, density = state.mobile !== next.mobile;
     const motion = state.reduced !== next.reduced, pause = state.paused !== next.paused;
+    if (changed || motion || state.stock !== next.stock) { cheer = null; lastHit = undefined; }
     state = next;
     if (changed) {
       path = []; snap = true; visiting = null; marker.hide();
       cast = state.absent ? 0 : 1; lead = 0; actingFor = null; actingTime = 0;
-      actorStance.forEach((stance) => Object.assign(stance, { stretch: 1, roll: 0, pose: "idle" }));
       battle.reset(); // the camps are placed as they stand, not walked in
       if (state.scene === "plaza") { position.x = 0; position.z = .4; }
       else if (state.scene === "theater") Object.assign(position, theaterVisitor);
-      else if (!walkable(position, worldObstacles(state.scene))) { position.x = 0; position.z = 3.2; }
+      else Object.assign(position, BATTLE_CROWD.start);
       buildRoom();
     }
     if (state.scene === "theater" && (changed || motion)) audience = createTheaterAudience();
@@ -920,6 +1002,9 @@ if (vAntFade < .999) { ivec2 cell = ivec2(mod(gl_FragCoord.xy, 4.)); if ((ANT_BA
     say(id, seconds) { peerCrowd()?.say(`peer:${id}`, seconds); },
     setFont(family) { labels.setFont(family); },
     wallTexture: (id) => boards.canvas(id),
+    cheer(team) {
+      if (state.scene === "battle" && ambient() && battle.ants.some((a) => !a.leaving && a.side === team)) cheer = { team, age: 0 };
+    },
     move(x, z) { visiting = null; const target = { x: position.x + x, z: limitZ(position.z + z) }; if (walkable(target, worldObstacles(state.scene))) walkTo(target); },
     async capture(frame) {
       const target = document.createElement("canvas"); target.width = 1200; target.height = 620; target.style.width = "1200px"; target.style.height = "620px";
@@ -929,7 +1014,7 @@ if (vAntFade < .999) { ivec2 cell = ivec2(mod(gl_FragCoord.xy, 4.)); if ((ANT_BA
       finally { exported.dispose(); }
     },
     dispose() {
-      disposed = true; canvas.removeEventListener("webglcontextlost", lost); boards.dispose(); labels.dispose(); marker.dispose();
+      disposed = true; canvas.removeEventListener("webglcontextlost", lost); boards.dispose(); labels.dispose(); marker.dispose(); lights?.dispose(); court?.dispose();
       scene.traverse((o) => { if (o instanceof THREE.Mesh) o.geometry.dispose(); }); geometry.forEach((g) => g.dispose()); materials.forEach((m) => m.dispose()); textures.forEach((t) => t.dispose()); queries.forEach((q) => gl.deleteQuery(q)); queries = [];
       renderer.dispose();
     }

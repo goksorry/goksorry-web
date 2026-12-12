@@ -31,10 +31,14 @@ function Copy({ model }: { model: SceneBoardModel }) {
  */
 export function SceneBoardDom({ model, onOpen }: { model: SceneBoardModel; onOpen: (origin: DOMRect) => void }) {
   const disabled = model.scene === "theater" && !model.line;
+  const line = model.scene === "theater" && model.line ? model.timeline?.line : null;
   return <div className="world-wall-dom world-scene-dom">
     <section tabIndex={-1} className="world-wall-panel" data-wall-panel={model.id} aria-label={model.title}>
       <div className="world-wall-copy"><h2 className="world-screen-title">{model.title}</h2><Copy model={model} /></div>
       <button type="button" className="world-wall-open" disabled={disabled} onClick={(event) => onOpen(event.currentTarget.closest("section")!.getBoundingClientRect())}><span>{ACTION[model.scene]}</span></button>
+      {line && <div className="world-stage-line" data-side={line.side}>
+        <span><b>{line.side === "bullish" ? "희망" : "공포"}</b>{line.text}</span>
+      </div>}
     </section>
   </div>;
 }

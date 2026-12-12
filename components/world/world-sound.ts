@@ -5,17 +5,18 @@ export function useWorldSound(muted: boolean, paused: boolean, reduced: boolean)
   const audio = useRef<AudioContext | null>(null);
   const enabled = useRef(false);
   enabled.current = !muted && !paused && !reduced;
-  const play = useCallback((kind: "step" | "signal" | "alarm") => {
+  const play = useCallback((kind: "step" | "signal" | "alarm" | "hope" | "fear" | "volley" | "smash") => {
     if (!enabled.current) return;
     try {
       const context = audio.current ?? new AudioContext();
       audio.current = context;
       void context.resume();
       const oscillator = context.createOscillator(), gain = context.createGain();
-      oscillator.type = kind === "step" ? "triangle" : "sine";
+      oscillator.type = kind === "step" || kind === "smash" ? "triangle" : "sine";
       const start = context.currentTime;
-      oscillator.frequency.setValueAtTime(kind === "step" ? 130 : kind === "alarm" ? 440 : 660, start);
-      oscillator.frequency.exponentialRampToValueAtTime(kind === "alarm" ? 320 : 80, start + .11);
+      const [from, to] = { step: [130, 80], signal: [660, 80], alarm: [440, 320], hope: [523, 784], fear: [330, 196], volley: [357, 172], smash: [212, 55] }[kind];
+      oscillator.frequency.setValueAtTime(from, start);
+      oscillator.frequency.exponentialRampToValueAtTime(to, start + .11);
       gain.gain.setValueAtTime(.025, start);
       gain.gain.exponentialRampToValueAtTime(.0001, start + .13);
       oscillator.connect(gain); gain.connect(context.destination);

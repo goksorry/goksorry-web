@@ -2,6 +2,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { PLAZA_ENTRANCES, entranceAt, swipeStep } from "@/lib/world-navigation";
 import type { WorldScene } from "@/lib/world";
+import { BattleControls } from "./battle-controls";
 import { WorldPierrot } from "./world-pierrot";
 import { WorldSpeechBubble } from "./world-speech-bubble";
 import { WorldPeerBubbles, type PeerBubblesHandle } from "./world-peer-bubbles";
@@ -23,6 +24,7 @@ type Props = Omit<RenderState, "plazaIndex"> & {
   pending?: boolean;
   /** The plaza shares the visitor's ant with other viewers (the chat hub is deployed). */
   shared?: boolean;
+  onPickStock: (symbol: string) => void; onCourtSound: (kind: "volley" | "smash" | "hope" | "fear") => void;
   onScene: (scene: WorldScene) => void; onStep: () => void;
   /** The zoomed section view follows the visitor into another wall section. */
   onSection?: (section: WallSection) => void;
@@ -89,6 +91,7 @@ export default function HD2DWorld(props: Props) {
       },
       labels(rects) { tagRects.current = rects; pinEntrance(); },
       step() { latest.current.onStep(); },
+      hit(smash) { latest.current.onCourtSound(smash ? "smash" : "volley"); },
       walk(target) { walked.current(target); },
       peers(heads) { peerBubbles.current?.place(heads); },
       section(next) { latest.current.onSection?.(next); },
@@ -115,7 +118,7 @@ export default function HD2DWorld(props: Props) {
   useEffect(() => {
     const instance = renderer.current; if (!instance || mode !== "webgl") return;
     instance.update({ ...latest.current, paused: props.paused || !onScreen });
-  }, [props.frame, props.absent, props.scene, props.stock, props.mobile, props.color, props.paused, props.reduced, props.theaterPlaying, plazaIndex, mode, onScreen]);
+  }, [props.frame, props.absent, props.scene, props.stock, props.mobile, props.color, props.paused, props.reduced, props.theaterPlaying, props.theaterLine, props.theaterPreview, plazaIndex, mode, onScreen]);
   useLayoutEffect(pinEntrance, [nearby]);
   useWorldSnack("renderer", mode === "failed" ? { text: "3D 화면을 불러오지 못했습니다", tone: "error", action: { label: "3D 화면 다시 시도", run: () => { retries.current = 0; setAttempt((n) => n + 1); } } } : null);
   useEffect(() => { renderer.current?.setVisitorTag(props.emote); }, [props.emote, mode]);
@@ -166,7 +169,7 @@ export default function HD2DWorld(props: Props) {
     : crowdDistribution(summary, capacity);
   const sides = (["bullish", "bearish", "neutral"] as const).flatMap((side) => Array.from({ length: counts[side] }, () => side));
   const fallback = mode !== "webgl", designedStatic = mode === "unsupported" || mode === "failed";
-  return <div ref={host} className="hd2d-stage" data-renderer={mode} data-static={designedStatic || undefined} data-population={sides.length + 1} data-hope={counts.bullish} data-fear={counts.bearish} data-neutral={counts.neutral} onPointerDownCapture={(event) => {
+  return <div ref={host} className="hd2d-stage" style={designedStatic && props.scene === "theater" ? { height: `calc(100% - ${props.view.hudBottom}px)` } : undefined} data-renderer={mode} data-static={designedStatic || undefined} data-population={sides.length + 1} data-hope={counts.bullish} data-fear={counts.bearish} data-neutral={counts.neutral} onPointerDownCapture={(event) => {
       swipe.current = event.pointerType !== "mouse" && swipeable ? { x: event.clientX, y: event.clientY, t: event.timeStamp } : null;
     }} onPointerUpCapture={(event) => {
       const start = swipe.current; swipe.current = null;
@@ -179,7 +182,15 @@ export default function HD2DWorld(props: Props) {
       if (swiped.current) { swiped.current = false; event.preventDefault(); event.stopPropagation(); }
     }}>
     {fallback && <div className="world-static-scene" aria-hidden="true" style={{ backgroundImage: `url(/world/static-${props.scene}.png)` }}>
-      {sides.map((side, i) => <span key={i} className="world-static-ant" data-side={side} style={{ left: `${21 + i * 17 % 57}%`, top: `${56 + i * 13 % 27}%`, backgroundPosition: `${(props.scene === "plaza" && i % 5 ? 3 : i % 4) / 3 * 100}% ${side === "bearish" ? 75 : side === "bullish" ? 100 : 0}%` }} />)}
+      {props.scene === "theater" ? !props.absent && <>
+        <span className="world-static-ant" data-side="bearish" />
+        <span className="world-static-ant" data-side="bullish" />
+      </> : props.scene === "battle" ? sides.map((side, i) => {
+        const seat = i - sides.indexOf(side), row = Math.floor(seat / 5);
+        const x = side === "neutral" ? 50 + (seat % 10 - 4.5) * 7 : 50 + (side === "bullish" ? 1 : -1) * (8 + seat % 5 * 7.4);
+        const y = side === "neutral" ? 24 + Math.floor(seat / 10) * 9 : 49 + row * 9;
+        return <span key={i} className="world-static-ant" data-side={side} style={{ left: `${x}%`, top: `${y}%`, backgroundPosition: `0 ${side === "bearish" ? 75 : side === "bullish" ? 100 : 0}%` }} />;
+      }) : sides.map((side, i) => <span key={i} className="world-static-ant" data-side={side} style={{ left: `${21 + i * 17 % 57}%`, top: `${56 + i * 13 % 27}%`, backgroundPosition: `${(i % 5 ? 3 : i % 4) / 3 * 100}% ${side === "bearish" ? 75 : side === "bullish" ? 100 : 0}%` }} />)}
     </div>}
     <canvas ref={canvas} className="hd2d-canvas" hidden={fallback} tabIndex={fallback ? -1 : 0} role="group" aria-label="개미 월드. 바닥 클릭 또는 방향키로 이동" onClick={(event) => {
       const bounds = event.currentTarget.getBoundingClientRect(); event.currentTarget.focus(); renderer.current?.click(event.clientX - bounds.left, event.clientY - bounds.top);
@@ -194,6 +205,11 @@ export default function HD2DWorld(props: Props) {
     {!fallback && presenceScene(props.scene) && <WorldRoomBadge room={presence.room} peers={presence.peers} error={presence.error} onSwitch={presence.switchRoom} />}
     {/* With WebGL the portrait is painted on the scene board; the card is for the no-WebGL2 view. */}
     {props.scene !== "plaza" && designedStatic && <WorldPierrot summary={summary} recorded={props.scene === "theater"} missing={props.scene !== "theater" ? "" : props.pending ? "기록 확인 중…" : props.absent ? "기록 없음" : ""} />}
+    {!fallback && props.scene === "battle" && <BattleControls stock={props.stock} stocks={props.frame.stocks} summary={summary}
+      reduced={props.reduced} onPick={props.onPickStock} onCheer={(team) => {
+        renderer.current?.cheer(team);
+        props.onCourtSound(team === "bullish" ? "hope" : "fear");
+      }} />}
     {props.children}
     {/* With WebGL the prompt is painted over the entrance; this button is its pinned hit target (visible without WebGL). */}
     {nearby && <button ref={nearButton} className="world-nearby" onClick={() => props.onScene(nearby)}>{PLAZA_ENTRANCES.find((e) => e.scene === nearby)?.name} 입구 · 들어가기 ↗</button>}
