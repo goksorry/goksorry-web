@@ -1,6 +1,5 @@
 import "server-only";
 
-import { arePointsEnabled } from "@/lib/env";
 import { POINT_GRADES, pointProgress, type PointHistory, type PointSummary, type PointTransaction } from "@/lib/points";
 import { getServiceSupabaseClient } from "@/lib/supabase/service";
 
@@ -41,7 +40,6 @@ export async function readPointAccount(
 // grades, even when the same author appears in many comments or replies.
 export async function readAuthorGrades(ids: (string | null)[]) {
   const grades = new Map<string, number>();
-  if (!arePointsEnabled()) return grades;
   const profileIds = [...new Set(ids.filter((id): id is string => Boolean(id)))];
   if (!profileIds.length) return grades;
   const { data, error } = await getServiceSupabaseClient({ cache: "no-store" })

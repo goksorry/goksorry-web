@@ -153,7 +153,7 @@ test("the menu keeps account status, scene shortcuts and settings usable on smal
   const trigger = page.getByRole("button", { name: "메뉴", exact: true });
   const menu = page.getByRole("dialog", { name: "메뉴", exact: true });
   await trigger.click();
-  await expect(menu.locator(".menu-points")).toContainText("서비스 준비 중");
+  await expect(menu.locator(".menu-points")).toContainText("로그인 후 확인");
   await expect(menu.locator(".menu-points")).not.toContainText("0P");
   await expect(menu.getByRole("button", { name: "심리 전장" })).toHaveAttribute("aria-current", "page");
   await expect(menu.getByRole("link", { name: "홈 · 광장" })).toHaveAttribute("href", "/");
@@ -184,20 +184,6 @@ test("the menu keeps account status, scene shortcuts and settings usable on smal
   await expect(menu).toHaveCount(0);
   await expect(page.getByRole("button", { name: "필수만 사용" })).toBeFocused();
   expect(pointReads).toBe(0);
-});
-
-test("members can open their profile and admins keep moderation links while points are off", async ({ page }) => {
-  await prepareWorld(page); await withoutWebGL2(page);
-  await page.route("**/api/auth/session", route => route.fulfill({ json: {
-    user: { id: "admin", nickname: "관리개미", email: "admin@example.invalid", role: "admin", profile_setup_required: false }
-  } }));
-  await page.goto("/");
-  await expect(stage(page)).toHaveAttribute("data-renderer", "unsupported");
-  await page.getByRole("button", { name: "메뉴", exact: true }).click();
-  const menu = page.getByRole("dialog", { name: "메뉴", exact: true });
-  await expect(menu.getByRole("link", { name: "내 프로필" })).toHaveAttribute("href", "/profile");
-  await expect(menu.locator(".menu-points")).toContainText("서비스 준비 중");
-  await expect(menu.getByRole("navigation", { name: "관리자" }).getByRole("link")).toHaveCount(4);
 });
 
 test("old preferences cannot change the room, menus or market color setting", async ({ page }) => {

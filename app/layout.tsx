@@ -15,7 +15,7 @@ import { ProfileSetupRedirect } from "@/components/profile-setup-redirect";
 import { SiteFooter } from "@/components/site-footer";
 import { SiteLayout } from "@/components/site-layout";
 import { SiteHeader } from "@/components/site-header";
-import { arePointsEnabled, getChatServerEnv } from "@/lib/env";
+import { getChatServerEnv } from "@/lib/env";
 import { authOptions } from "@/lib/auth";
 import { SITE_DESCRIPTION, SITE_NAME, SITE_URL } from "@/lib/seo";
 import {
@@ -65,7 +65,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   return (
     <html lang="ko" data-change-color-mode={initialChangeColorMode}>
       <body>
-        <AuthSessionProvider session={initialSession} pointsEnabled={arePointsEnabled()}>
+        <AuthSessionProvider session={initialSession}>
           <CookieConsentProvider>
             <AnalyticsScripts measurementId={googleAnalyticsMeasurementId} />
             <SiteLayout

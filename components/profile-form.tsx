@@ -4,7 +4,6 @@ import Link from "next/link";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { signOut, useSession } from "next-auth/react";
-import { usePointAccount } from "@/components/point-account";
 import { formatKstDateTime } from "@/lib/date-time";
 import { PROFILE_SETUP_COMPLETED_FLAG } from "@/lib/profile-setup-client";
 
@@ -29,7 +28,6 @@ export function ProfileForm({
 }) {
   const router = useRouter();
   const { update } = useSession();
-  const { enabled: pointsEnabled } = usePointAccount();
   const [nickname, setNickname] = useState(initialNickname);
   const [nicknameCheckStatus, setNicknameCheckStatus] = useState<NicknameCheckStatus>("idle");
   const [checkedNickname, setCheckedNickname] = useState<string | null>(null);
@@ -288,7 +286,7 @@ export function ProfileForm({
           ) : (
             <>
               <p className="muted">
-                탈퇴하면 프로필, {pointsEnabled && "포인트 잔액과 거래 내역, "}작성한 글·댓글 및 신고가 삭제됩니다. 같은 계정으로는 7일 뒤에 다시 가입할 수 있습니다.
+                탈퇴하면 프로필, 포인트 잔액과 거래 내역, 작성한 글·댓글 및 신고가 삭제됩니다. 같은 계정으로는 7일 뒤에 다시 가입할 수 있습니다.
               </p>
 
               {!confirmWithdraw ? (
@@ -299,7 +297,7 @@ export function ProfileForm({
                 </div>
               ) : (
                 <div className="grid">
-                  <p className="error">정말 탈퇴할까요? {pointsEnabled && "포인트와 거래 내역을 포함한 "}계정 정보는 복구할 수 없고, 7일 뒤에 다시 가입할 수 있습니다.</p>
+                  <p className="error">정말 탈퇴할까요? 포인트와 거래 내역을 포함한 계정 정보는 복구할 수 없고, 7일 뒤에 다시 가입할 수 있습니다.</p>
                   <div className="actions">
                     <button type="button" className="btn-danger" onClick={() => void onWithdraw()} disabled={withdrawing}>
                       {withdrawing ? "탈퇴 처리 중..." : "정말 탈퇴합니다"}

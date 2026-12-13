@@ -15,8 +15,9 @@ do $$ begin
   assert (select count(*) = 4 and bool_and(is_adverse and extract(hour from effective_at at time zone 'Asia/Seoul') = 0)
     from public.policy_document_versions where id in ('8b52c24b-bf91-4a62-b542-fb2c5fe2b317','a59af39c-a758-4a8f-878a-a9bf5634ba17',
       '59c66f82-6df5-4f93-910b-52ff364bd4a5','b782af64-6e13-4a1a-a38d-60ba8f48a9a2')), 'four historical revisions scheduled at Korea midnight';
-  assert (select count(distinct type) = 2 and bool_and(is_adverse) from public.policy_document_versions
-    where superseded_at is null and effective_at > clock_timestamp() and body like '%개미의 내공%'), 'point notices';
+  assert (select count(distinct type) = 2 and bool_and(not is_adverse and published_at = effective_at)
+    from public.policy_document_versions
+    where superseded_at is null and effective_at <= clock_timestamp() and body like '%개미의 내공%'), 'points effective on publication';
 end $$;
 
 insert into public.profiles(id, email, nickname) values

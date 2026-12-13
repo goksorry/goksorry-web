@@ -1,5 +1,5 @@
--- Apply after the point policy notice period. A profile owns exactly one
--- account. Deleting it also removes idempotency keys, including the welcome key.
+-- Apply after the points policies. A profile owns exactly one account.
+-- Deleting it also removes idempotency keys, including the welcome key.
 create table if not exists public.point_accounts (
   profile_id uuid primary key references public.profiles(id) on delete cascade,
   balance bigint not null default 0 check (balance >= 0)

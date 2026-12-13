@@ -2,14 +2,12 @@ import { revalidatePath } from "next/cache";
 import { NextResponse } from "next/server";
 import { getRequestId, jsonMessage, logApiError, requireSameOriginMutation } from "@/lib/api-auth";
 import { getUserFromAuthorization } from "@/lib/auth-server";
-import { arePointsEnabled } from "@/lib/env";
 import { sanitizePlainText } from "@/lib/plain-text";
 import {
   buildLegacyProfileIdFromEmail,
   buildStableProfileIdFromGoogleSub,
   getNicknamePolicy,
   getProfileSetupState,
-  getWithdrawalHoldUntil,
   isAdminEmail,
   normalizeEmail,
   withdrawAccount
@@ -116,19 +114,6 @@ export async function PATCH(request: Request) {
     }
     if (body.privacy_agreed !== true) {
       return jsonMessage(requestId, 400, "개인정보처리방침 동의가 필요합니다.");
-    }
-
-    // Until 038 enforces the hold on insert, a session issued before
-    // withdrawal can reach this route without going through sign-in again.
-    if (!arePointsEnabled()) {
-      try {
-        if (await getWithdrawalHoldUntil({ email: user.email, googleSub: user.google_sub })) {
-          return jsonMessage(requestId, 403, "탈퇴 후 7일이 지나야 다시 가입할 수 있습니다.");
-        }
-      } catch (error) {
-        logApiError("withdrawal hold lookup failed", requestId, error);
-        return jsonMessage(requestId, 503, "재가입 가능 여부를 확인하지 못했습니다.");
-      }
     }
 
     updates.age_confirmed_at = profile?.age_confirmed_at ?? nowIso;

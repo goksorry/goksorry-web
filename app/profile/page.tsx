@@ -3,7 +3,6 @@ import { GoogleSignInButton } from "@/components/google-sign-in-button";
 import { ProfileForm } from "@/components/profile-form";
 import { ProfilePoints } from "@/components/profile-points";
 import { getUserFromAuthorization } from "@/lib/auth-server";
-import { arePointsEnabled } from "@/lib/env";
 import { getNicknamePolicy } from "@/lib/profile-sync";
 import { buildNoIndexMetadata } from "@/lib/seo";
 
@@ -41,15 +40,13 @@ export default async function ProfilePage({
       <p className="muted">{profileDescription}</p>
       {user.profile_setup_required ? (
         <>
-          {arePointsEnabled() && (
-            <p className="point-welcome">
-              <span className="point-ant" aria-hidden="true" />
-              <span>가입을 완료하면 축하 포인트 <strong>1,000P</strong>를 드립니다. 게시판과 곡소리방에는 닉네임 옆에 내공 등급이 표시됩니다.</span>
-            </p>
-          )}
+          <p className="point-welcome">
+            <span className="point-ant" aria-hidden="true" />
+            <span>가입을 완료하면 축하 포인트 <strong>1,000P</strong>를 드립니다. 게시판과 곡소리방에는 닉네임 옆에 내공 등급이 표시됩니다.</span>
+          </p>
           <p className="muted">생성을 취소하려면 우상단 로그아웃 버튼을 누르세요.</p>
         </>
-      ) : arePointsEnabled() && <ProfilePoints showHistory={searchParams?.points === "history"} />}
+      ) : <ProfilePoints showHistory={searchParams?.points === "history"} />}
       <ProfileForm
         email={user.email}
         initialNickname={user.nickname ?? ""}

@@ -58,7 +58,7 @@ function SceneIcon({ scene }: { scene: WorldScene }) {
 function MenuAccount({ color }: { color: string }) {
   const { data, status } = useSession();
   const user = data?.user;
-  const { enabled, account, failed, retry } = usePointAccount();
+  const { account, failed, retry } = usePointAccount();
   const loading = status === "loading";
   const member = user?.profile_setup_required === false;
   const name = loading ? "계정 확인 중…" : user ? user.nickname?.trim() || "내 계정" : "방문 개미";
@@ -84,7 +84,7 @@ function MenuAccount({ color }: { color: string }) {
     ) : (
       <div className="menu-points">
         {pointsLabel}
-        <span role="status">{!enabled ? "서비스 준비 중" : loading ? "확인 중…" : !user ? "로그인 후 확인" :
+        <span role="status">{loading ? "확인 중…" : !user ? "로그인 후 확인" :
           !member ? "가입 완료 후 확인" : failed ? <>조회 실패 <button onClick={retry}>다시 시도</button></> : "불러오는 중…"}</span>
       </div>
     )}

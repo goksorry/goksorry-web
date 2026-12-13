@@ -15,7 +15,7 @@ const post = "20000000-0000-4000-8000-000000000001";
 const entry = "30000000-0000-4000-8000-000000000001";
 const email = (id: string) => `test-${id.slice(-4)}@example.invalid`;
 const signup = { nickname: "처음개미", age_confirmed: true, terms_agreed: true, privacy_agreed: true };
-const notices = {
+const pointPolicies = {
   terms: "927c6c77-0ee1-475d-9072-1d00a457fefa",
   privacy: "5ae2d920-5acc-434b-8421-b853222db9a0"
 };
@@ -57,11 +57,6 @@ test.beforeAll(() => {
 test.beforeEach(async ({ page }) => {
   await page.context().addCookies([{ name: "goksorry-cookie-consent", value: "v1:essential", url: origin }]);
   await page.route("https://**/*", (route) => route.abort());
-  await page.addInitScript((ids) => {
-    for (const id of ids) {
-      sessionStorage.setItem("policy-change-banner:" + id, "dismissed");
-    }
-  }, Object.values(notices));
 });
 
 test("only a completed owner sees exact balances, no public write endpoint", async ({ page }) => {
@@ -192,6 +187,22 @@ test("menu prompts guests to sign in and lets a member retry a failed balance lo
   await expect(points).toContainText("1,000P");
   await expect(page.locator(".world-account .header-points")).toContainText("1,000P");
   expect(reads).toBe(2);
+});
+
+test("admins see their own points alongside profile and moderation links", async ({ page }) => {
+  const admin = "10000000-0000-4000-8000-000000000007";
+  sql(`insert into profiles(id,email,google_sub,nickname,role,nickname_confirmed_at,age_confirmed_at,terms_agreed_at,privacy_agreed_at)
+       values ('${admin}', '${email(admin)}', '${admin}', '관리개미', 'admin', now(), now(), now(), now())`);
+  await login(page, admin);
+  await prepareWorld(page);
+  await page.unroute("**/api/auth/session");
+  await page.goto("/");
+  await expect(page.locator(".world-account .header-points")).toContainText("1,000P");
+  await page.getByRole("button", { name: "메뉴", exact: true }).click();
+  const menu = page.getByRole("dialog", { name: "메뉴", exact: true });
+  await expect(menu.getByRole("link", { name: "내 프로필" })).toHaveAttribute("href", "/profile");
+  await expect(menu.getByRole("link", { name: /내 포인트/ })).toContainText("1,000P");
+  await expect(menu.getByRole("navigation", { name: "관리자" }).getByRole("link")).toHaveCount(4);
 });
 
 for (const width of [1366, 390]) {
@@ -480,14 +491,13 @@ test("member badges stay readable in the board and room", async ({ page }) => {
   }
 });
 
-test("the two actual policy notices preview first and take effect on the existing URLs", async ({ page }) => {
+test("the current policies explain points immediately and keep their version links", async ({ page }) => {
   const legal = page.locator(".legal-page");
-  for (const [type, id] of Object.entries(notices)) {
+  for (const [type, id] of Object.entries(pointPolicies)) {
     await page.goto("/" + type);
+    await expect(page.locator(".policy-change-banner")).toHaveCount(0);
+    await expect(legal.locator("aside")).toHaveCount(0);
     await expect(legal.locator("p strong").first()).toHaveText("현재 적용 중");
-    await expect(legal).not.toContainText("정확한 잔액과 거래 내역은 본인만 조회");
-    await legal.locator(`aside a[href="/${type}?version=${id}"]`).click();
-    await expect(legal.locator("p strong").first()).toHaveText("시행 예정");
     await expect(legal).toContainText("정확한 잔액과 거래 내역은 본인만 조회");
     await expect(legal).toContainText("비회원과 실시간 채팅에는 등급을 표시하지 않습니다");
     if (type === "terms") {
@@ -497,14 +507,10 @@ test("the two actual policy notices preview first and take effect on the existin
       await expect(legal).toContainText("탈퇴 시 계정과 함께 삭제");
       await expect(legal).toContainText("7일 이내의 최근 30건");
     }
-  }
-  // Simulate the end of the full notice period in this disposable database.
-  sql(`update policy_document_versions set published_at=now()-interval '168 hours', effective_at=now()
-       where id in ('${notices.terms}', '${notices.privacy}')`);
-  for (const type of Object.keys(notices)) {
-    await page.goto("/" + type);
+    await legal.locator(".legal-history summary").click();
+    await legal.locator(`a[href="/${type}?version=${id}"]`).click();
+    await expect(page).toHaveURL(`/${type}?version=${id}`);
     await expect(legal.locator("p strong").first()).toHaveText("현재 적용 중");
-    await expect(legal).toContainText("정확한 잔액과 거래 내역은 본인만 조회");
-    await expect(legal.locator("aside")).toHaveCount(0);
+    await expect(legal).toContainText("개미의 내공");
   }
 });

@@ -1,7 +1,7 @@
 import "server-only";
 
 import { createHash } from "crypto";
-import { arePointsEnabled, getAdminEmail } from "@/lib/env";
+import { getAdminEmail } from "@/lib/env";
 import { getServiceSupabaseClient } from "@/lib/supabase/service";
 
 export type AppRole = "admin" | "user";
@@ -147,29 +147,10 @@ export const withdrawAccount = async ({
   reason: "user_requested" | "admin_forced_withdrawal";
 }): Promise<void> => {
   const service = getServiceSupabaseClient({ cache: "no-store" });
-  if (arePointsEnabled()) {
-    const { error } = await service.rpc("withdraw_member_account", {
-      p_profile_id: id, p_reason: reason
-    });
-    if (error) throw new Error(error.message);
-    return;
-  }
-
-  // Before 038, keep the existing hold-before-delete flow. A retry from a
-  // stale session must not start a fresh hold for an already removed profile.
-  const { data: member, error: lookupError } = await service.from("profiles")
-    .select("email,google_sub").eq("id", id).eq("role", "user").maybeSingle();
-  if (lookupError) throw new Error(lookupError.message);
-  if (!member) return;
-  const { error: holdError } = await service.from("withdrawn_accounts").upsert({
-    email: normalizeEmail(member.email),
-    google_sub: member.google_sub,
-    reason,
-    withdrawn_at: new Date().toISOString()
-  }, { onConflict: "email" });
-  if (holdError) throw new Error(holdError.message);
-  const { error: deleteError } = await service.from("profiles").delete().eq("id", id).eq("role", "user");
-  if (deleteError) throw new Error(deleteError.message);
+  const { error } = await service.rpc("withdraw_member_account", {
+    p_profile_id: id, p_reason: reason
+  });
+  if (error) throw new Error(error.message);
 };
 
 export const isAdminEmail = (email?: string | null): boolean => {

@@ -12,9 +12,10 @@ begin
   assert (select count(*) = 1 and min(balance) = 1000 from public.point_accounts), 'only completed members';
   assert (select count(*) = 1 and min(kind) = 'signup' from public.point_transactions), 'one backfill';
   assert not exists (select * from previous_policies except select * from public.policy_document_versions), 'preserve prior versions';
-  assert (select count(distinct type) = 2 from public.policy_document_versions where is_adverse
-    and effective_at - published_at = interval '168 hours' and body like '%개미의 내공%'
-    and body like '%본인만 조회%' and body like '%탈퇴%거래 내역%'), 'two advance notices';
+  assert (select count(distinct type) = 2 from public.policy_document_versions where not is_adverse
+    and effective_at = published_at and effective_at <= (select min(created_at) from public.point_transactions)
+    and body like '%개미의 내공%' and body like '%본인만 조회%' and body like '%탈퇴%거래 내역%'),
+    'both points policies effective before the first credit';
   assert (select count(*) = 1 from public.policy_document_versions where type = 'privacy'
     and body like '%개미의 내공%' and body like '%7일 이내의 최근 30건%'), 'keep chat retention';
   assert (select count(*) = 2 and bool_and(relrowsecurity) from pg_class

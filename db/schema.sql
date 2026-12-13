@@ -1612,8 +1612,9 @@ end;
 $release$;
 
 -- 037_ant_points_policies.sql
--- Publish the two notices before rolling out accounts and public badges.
--- Keep the effective documents, consent timestamps and prior versions intact.
+-- The initial points release takes effect at publication. Preserve previous
+-- versions and existing signup consent timestamps. Do not change scheduling
+-- for other policy revisions.
 do $release$
 declare
   publication timestamptz := clock_timestamp();
@@ -1664,16 +1665,16 @@ $points$ || retention_anchor);
   insert into public.policy_document_versions
     (id, type, summary, body, is_adverse, published_at, effective_at, updated_at, created_at)
   values
-    (terms_id, 'terms', '가입 축하 포인트 지급과 개미의 내공 등급 공개 안내', terms_body,
-      true, publication, publication + interval '168 hours', publication, publication),
-    (privacy_id, 'privacy', '포인트 거래 내역 처리, 등급 공개 범위와 탈퇴 시 삭제 안내', privacy_body,
-      true, publication, publication + interval '168 hours', publication, publication);
+    (terms_id, 'terms', '가입 축하 포인트 지급과 개미의 내공 등급 공개 안내 · 즉시 시행', terms_body,
+      false, publication, publication, publication, publication),
+    (privacy_id, 'privacy', '포인트 거래 내역 처리, 등급 공개 범위와 탈퇴 시 삭제 안내 · 즉시 시행', privacy_body,
+      false, publication, publication, publication, publication);
 end;
 $release$;
 
 -- 038_ant_points.sql
--- Apply after the point policy notice period. A profile owns exactly one
--- account. Deleting it also removes idempotency keys, including the welcome key.
+-- Apply after the points policies. A profile owns exactly one account.
+-- Deleting it also removes idempotency keys, including the welcome key.
 create table if not exists public.point_accounts (
   profile_id uuid primary key references public.profiles(id) on delete cascade,
   balance bigint not null default 0 check (balance >= 0)

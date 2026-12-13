@@ -5,7 +5,7 @@ Supabase CLI로 [배포용 마이그레이션](../supabase/migrations)을 관리
 ## 변경 절차
 
 - 새 변경은 `npx supabase migration new ... --workdir .` 로 생성합니다.
-- `npx supabase db push --workdir . --linked --dry-run`으로 적용 대상을 먼저 확인합니다. `npx supabase db push --workdir .`는 대기 중인 변경을 함께 적용하므로 기존 서비스에 포인트를 도입할 때는 아래의 두 단계를 분리합니다.
+- `npx supabase db push --workdir . --linked --dry-run`으로 적용 대상을 먼저 확인합니다. `npx supabase db push --workdir .`로 확인한 변경을 적용합니다.
 - `supabase/migrations` 에 들어간 변경은 필요 시 `db/migrations` 에도 같은 내용을 반영합니다.
 - 스키마나 초기 시드 성격의 내용이 바뀌면 `schema.sql` 도 함께 갱신합니다.
 
@@ -13,12 +13,12 @@ Supabase CLI로 [배포용 마이그레이션](../supabase/migrations)을 관리
 
 [서비스 컨셉](../docs/service-concept.md)에 따라 모든 놀이가 회원별 계좌와 거래 내역을 공유합니다. [포인트 문서](../docs/points.md)에 등급표, 거래 종류와 재시도 규칙이 있습니다.
 
-| 번호 SQL | Supabase CLI 이력 | 기존 서비스에 적용하는 시점 |
+| 번호 SQL | Supabase CLI 이력 | 적용 내용 |
 | --- | --- | --- |
-| [037](migrations/037_ant_points_policies.sql) | [20261212173658](../supabase/migrations/20261212173658_ant_points_policies.sql) | 약관과 개인정보처리방침을 각각 168시간 사전 공지합니다. 이 단계에서는 포인트를 지급하지 않습니다. |
+| [037](migrations/037_ant_points_policies.sql) | [20261212173658](../supabase/migrations/20261212173658_ant_points_policies.sql) | 포인트 관련 이용약관과 개인정보처리방침을 게시와 동시에 시행합니다. |
 | [038](migrations/038_ant_points.sql) | [20261212173819](../supabase/migrations/20261212173819_ant_points.sql) | 두 정책이 모두 시행된 뒤 계좌·거래 내역·서버 함수·가입 트리거를 만들고 기존 가입 완료 회원에게 한 번 지급합니다. |
 
-**038은 공지 기간이 끝나기를 자동으로 기다리지 않습니다.** 기존 서비스의 첫 적용본에는 037까지만 포함합니다. 상세 절차는 [공지와 적용 순서](../docs/points.md#공지와-적용-순서)를 따릅니다.
+037과 038을 순서대로 적용한 뒤 웹을 배포합니다. [배포 확인 절차](../docs/points.md#공지와-적용-순서)
 
 - `profiles.id`당 `point_accounts` 한 행을 사용합니다. `point_transactions`에는 변동량과 처리 직후 잔액을 `bigint`로 기록하며 `(profile_id, request_key)`가 중복을 막습니다.
 - 서버는 `apply_point_transaction`으로 잔액 검증과 거래 기록을 함께 처리합니다. 두 테이블은 RLS를 켜고 `anon`, `authenticated`의 직접 접근을 차단합니다.
