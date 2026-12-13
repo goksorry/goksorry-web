@@ -6,12 +6,13 @@ import { createContext, useContext, useEffect, useState, type ReactNode } from "
 import type { PointHistory, PointSummary } from "@/lib/points";
 
 type PointState = {
+  enabled: boolean;
   account: PointHistory | PointSummary | null;
   failed: boolean;
   retry: () => void;
 };
 
-const PointContext = createContext<PointState>({ account: null, failed: false, retry: () => {} });
+const PointContext = createContext<PointState>({ enabled: false, account: null, failed: false, retry: () => {} });
 export const usePointAccount = () => useContext(PointContext);
 
 // Share one private read between the account slot and profile card. Never
@@ -60,6 +61,7 @@ export function PointAccountProvider({ children }: { children: ReactNode }) {
   const active = state?.id === memberId ? state : null;
   return (
     <PointContext.Provider value={{
+      enabled: true,
       account: active?.data ?? null,
       failed: active?.data === null,
       retry: () => setRevision((value) => value + 1)

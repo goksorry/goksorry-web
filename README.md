@@ -70,6 +70,7 @@ Vercel에서는 Production과 Preview에 각각 해당 환경용 값을 설정�
 다음 값은 선택 사항입니다.
 
 - `DEFAULT_TIMEZONE`
+- `ANT_POINTS_ENABLED` 기본값은 `false`입니다. [포인트 공지와 DB 적용](docs/points.md#공지와-적용-순서)을 마친 환경에서만 `true`로 설정합니다.
 - `CHAT_TOKEN_SECRET`
 - `CHAT_WS_BASE_URL`
 

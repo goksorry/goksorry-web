@@ -3,6 +3,7 @@ import { getServerSession } from "next-auth";
 import { getRequestId, logApiError } from "@/lib/api-auth";
 import { authOptions } from "@/lib/auth";
 import { getCompletedProfileForUser } from "@/lib/auth-server";
+import { arePointsEnabled } from "@/lib/env";
 import { readPointAccount } from "@/lib/points-server";
 
 export const dynamic = "force-dynamic";
@@ -13,6 +14,7 @@ const json = (value: unknown, status = 200) => NextResponse.json(value, {
 });
 
 export async function GET(request: Request) {
+  if (!arePointsEnabled()) return json({ error: "사용할 수 없는 기능입니다." }, 404);
   const session = await getServerSession(authOptions);
   if (!session?.user?.id || !session.user.email) return json({ error: "로그인이 필요합니다." }, 401);
   const profile = await getCompletedProfileForUser({

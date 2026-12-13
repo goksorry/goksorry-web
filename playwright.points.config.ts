@@ -19,6 +19,7 @@ export default defineConfig({
     cwd: process.env.POINT_TEST_APP,
     url: baseURL + "/profile",
     env: {
+      ANT_POINTS_ENABLED: "true",
       SUPABASE_URL: "http://127.0.0.1:3118", SUPABASE_SERVICE_ROLE_KEY: process.env.POINT_TEST_KEY,
       NEXTAUTH_SECRET: "local-points-test-only", NEXTAUTH_URL: baseURL,
       GOOGLE_CLIENT_ID: "local-points", GOOGLE_CLIENT_SECRET: "local-points", ADMIN_EMAIL: "admin@example.invalid",

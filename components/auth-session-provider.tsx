@@ -8,9 +8,11 @@ import { PointAccountProvider } from "@/components/point-account";
 
 export function AuthSessionProvider({
   children,
+  pointsEnabled,
   session
 }: {
   children: ReactNode;
+  pointsEnabled: boolean;
   session?: Session | null;
 }) {
   const sessionProviderProps = session === undefined ? {} : { session };
@@ -18,7 +20,7 @@ export function AuthSessionProvider({
   return (
     <SessionProvider {...sessionProviderProps} refetchOnWindowFocus refetchInterval={300}>
       <SessionResumeRefresh />
-      <PointAccountProvider>{children}</PointAccountProvider>
+      {pointsEnabled ? <PointAccountProvider>{children}</PointAccountProvider> : children}
     </SessionProvider>
   );
 }
