@@ -314,7 +314,7 @@ body:has(.world-page .world-modal-backdrop) .world-page > .policy-change-banner 
 .world-root[data-scene=battle] [data-static] .world-wall-copy :is(h3,ol) { display:none; }
 .world-root[data-scene=battle] [data-static] .world-wall-list li { padding-bottom:3px; }
 .world-root[data-scene=theater] [data-static] .world-static-scene { position:relative; grid-area:3/1/4/-1; align-self:start; justify-self:center; width:min(100%,540px); aspect-ratio:2/1; background-size:210% auto; background-position:50% 38%; container-type:inline-size; }
-.world-root[data-scene=theater] .world-static-ant { width:18cqw; height:18cqw; top:25%; }
+.world-root[data-scene=theater] .world-static-ant { width:18cqw; height:18cqw; top:25%; transform:scaleX(-1); }
 .world-root[data-scene=theater] .world-static-ant[data-side=bearish] { left:28%; background-position:0 75%; }
 .world-root[data-scene=theater] .world-static-ant[data-side=bullish] { right:28%; background-position:0 100%; }
 /* The replay's dialogue is pinned to the projection of the proscenium. */

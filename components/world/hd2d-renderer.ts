@@ -791,7 +791,8 @@ if (vAntFade < .999) { ivec2 cell = ivec2(mod(gl_FragCoord.xy, 4.)); if ((ANT_BA
         if (i === (line?.side === "bullish" ? 1 : 0)) lights!.burst(mode === "play" ? line : undefined, action, z, actingTime);
         fades[i] = cast;
         if (cast <= 0) { hide(i); continue; }
-        const variant = SIDE_VARIANT[side], frame = frameOf(variant, pose, 0, 0, 1, false);
+        const lean = actor.x < THEATER_STAGE.x ? 1 : -1;
+        const variant = SIDE_VARIANT[side], frame = frameOf(variant, pose, 0, 0, lean, false);
         const scale = 2.27 * (frame.rect[4] ?? 1) / FRAMES[`${variant}.idle.f`]![3];
         placeSprite(i, frame, x, z, scale, baseY, stretch, roll);
         ants.setColorAt(i, color.set("#ffffff"));

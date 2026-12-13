@@ -284,7 +284,11 @@ test("theater keeps replay controls and PNG export without WebGL2", async ({ pag
   await expect(stage(page)).toHaveAttribute("data-renderer", "unsupported");
   await expect(page.locator(".world-static-scene")).toHaveCSS("background-image", /static-theater.png/);
   const play = page.getByRole("button", { name: "재생", exact: true });
-  await expect(play).toBeEnabled(); await play.click();
+  await expect(play).toBeEnabled();
+  for (const side of ["bearish", "bullish"]) {
+    await expect(page.locator(`.world-static-ant[data-side=${side}]`)).toHaveCSS("transform", "matrix(-1, 0, 0, 1, 0, 0)");
+  }
+  await play.click();
   await expect(page.getByRole("button", { name: "일시정지", exact: true })).toBeVisible();
   await page.getByLabel("극장 시간 탐색", { exact: true }).fill("30");
   const downloaded = page.waitForEvent("download");
@@ -382,7 +386,7 @@ for (const viewport of [{ width: 1440, height: 1000 }, { width: 390, height: 844
     expect(hope.z).toBeGreaterThan(fear.z); expect(hope.sh).toBeGreaterThan(fear.sh);
     await page.screenshot({ path: testInfo.outputPath("theater-hope.png") });
     await page.getByRole("button", { name: "재생", exact: true }).click();
-    await expect.poll(async () => (await theaterCast(page)).actors[1].frame, { intervals: [32] }).toMatch(/^hope\.smug-/);
+    await expect.poll(async () => (await theaterCast(page)).actors[1].frame, { intervals: [32] }).toMatch(/^hope\.smug-\d+\.f~$/);
     // Stop on the first fully reversed record in the same browser frame. A slow GPU plus a second
     // round trip to click can already have advanced the fixture to its next (tied) section.
     await page.waitForFunction(() => {
@@ -397,6 +401,8 @@ for (const viewport of [{ width: 1440, height: 1000 }, { width: 390, height: 844
     await expect(page.locator(".world-record-state")).toContainText("저장된 심리");
     await expect.poll(async () => (await theaterCast(page)).actors.map((a) => [a.state, a.z])).toEqual([["stand", hope.z], ["crouched", fear.z]]);
     const paused = (await theaterCast(page)).actors;
+    // The two idle portraits face outwards in the atlas. Both must be mirrored on stage.
+    expect(paused.map((actor) => actor.frame)).toEqual(["fear.idle.f~", "hope.idle.f~"]);
     expect(paused[0].z).toBeCloseTo(hope.z, 2); expect(paused[1].z).toBeCloseTo(fear.z, 2);
     await page.screenshot({ path: testInfo.outputPath("theater-fear.png") });
     expect((await theaterCast(page)).actors).toEqual(paused);
