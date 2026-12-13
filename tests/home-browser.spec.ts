@@ -1,17 +1,21 @@
 import { writeFile } from "node:fs/promises";
 import { test, expect } from "@playwright/test";
-import { prepareWorld, withoutWebGL2 } from "./world-fixture";
+import { buildWorldFrame } from "../lib/world";
+import { prepareWorld, withoutWebGL2, worldRows } from "./world-fixture";
 
 /** These checks read the HTML cards, which are the visible view only without WebGL2 (reduced motion keeps WebGL). */
 async function staticWorld(page: import("@playwright/test").Page) { await page.emulateMedia({ reducedMotion: "reduce" }); await withoutWebGL2(page); }
 
-// The full feed (links, filters, paging) lives in the detail dialog; the wall shows the index and latest titles.
+// The full feed (links, filters, paging) lives in the detail dialog; the wall shows the index and source counts.
 const panel = (page: import("@playwright/test").Page) => page.locator('[data-world-panel="detail"]');
 const index = (page: import("@playwright/test").Page) => page.locator("#world-index-wall");
 
 test("original five-stage meme follows the index without replacement art, always in its dark variant", async ({ page }, info) => {
-  const frame = await prepareWorld(page);
+  await prepareWorld(page);
   await staticWorld(page);
+  // Give every active source enough directional samples to display its index.
+  const rows = worldRows();
+  const frame = buildWorldFrame([...rows, ...rows.map(row => ({ ...row, post_key: "extra-" + row.post_key }))]);
   const bands = [[1, "extreme-bullish"], [3, "bullish"], [5, "neutral"], [6, "bearish"], [9, "extreme-bearish"]] as const;
   for (const [index, band] of bands) {
     await page.route("**/api/internal/world", route => route.fulfill({ json: { ...frame, overall: { ...frame.overall, index } } }));
@@ -59,67 +63,61 @@ test("split is default; unified retains scope, shows neutral and original URLs",
   await expect(detail.locator(".feed-sentiment-chip")).toHaveCount(0);
 });
 
-// Every theme, on the world dialog and on /classic: unified rows show a painted left bar, a row tint and a coloured chip, and the title stays readable on the tint.
-for (const [place, path] of [["world dialog", "/?feed=1&"], ["classic page", "/classic?"]] as const) test(`unified rows keep bar, tint, chip and a readable title in every theme (${place})`, async ({ page }, info) => {
-  test.setTimeout(150_000);
+test("unified rows keep a bar, tint, chip and readable title in the world dialog", async ({ page }, info) => {
   await prepareWorld(page); await staticWorld(page);
   await page.setViewportSize({ width: 1280, height: 900 });
-  const report: Record<string, unknown> = {};
-  for (const theme of ["light", "dark", "excel-light", "excel-dark", "docs-light", "docs-dark", "vscode-light", "vscode-dark"]) {
-    await page.goto(`${path}theme=${theme}`);
-    const scope = place === "world dialog" ? panel(page) : page.locator("main");
-    await scope.getByRole("button", { name: "통합 보기", exact: true }).click();
-    const list = scope.locator(".feed-unified-list");
-    await expect(list.locator(".sentiment-card").first()).toBeVisible(); await page.mouse.move(2, 2);
-    // Contrast of the title against the row as painted (the tint composited over whatever lies behind it).
-    const rows = await list.evaluate((list) => {
-      const context = document.createElement("canvas").getContext("2d", { willReadFrequently: true })!;
-      const rgba = (value: string) => { context.clearRect(0, 0, 1, 1); context.fillStyle = value; context.fillRect(0, 0, 1, 1); const d = context.getImageData(0, 0, 1, 1).data; return [d[0], d[1], d[2], d[3] / 255]; };
-      const painted = (node: Element) => {
-        const layers: number[][] = [];
-        for (let e: Element | null = node; e; e = e.parentElement) { const c = rgba(getComputedStyle(e).backgroundColor); if (c[3] > 0) { layers.push(c); if (c[3] > .999) break; } }
-        return layers.reverse().reduce((under, c) => under.map((v, i) => v * (1 - c[3]) + c[i] * c[3]), [255, 255, 255]);
-      };
-      const luminance = (c: number[]) => { const f = (v: number) => { v /= 255; return v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; }; return .2126 * f(c[0]) + .7152 * f(c[1]) + .0722 * f(c[2]); };
-      return ["fear", "hope", "neutral"].map((tone) => {
-        const card = list.querySelector(`.sentiment-card[data-sentiment="${tone}"]`)!, row = painted(card), chip = card.querySelector(".feed-sentiment-chip")!;
-        const ink = luminance(rgba(getComputedStyle(card.querySelector(".sentiment-title")!).color)), back = luminance(row);
-        return { tone, row: row.map(Math.round), chip: getComputedStyle(chip).color, label: chip.textContent, contrast: (Math.max(ink, back) + .05) / (Math.min(ink, back) + .05) };
-      });
+  await page.goto("/?feed=1");
+  const scope = panel(page);
+  await scope.getByRole("button", { name: "통합 보기", exact: true }).click();
+  const list = scope.locator(".feed-unified-list");
+  await expect(list.locator(".sentiment-card").first()).toBeVisible(); await page.mouse.move(2, 2);
+  // Contrast of the title against the row as painted (the tint composited over whatever lies behind it).
+  const rows = await list.evaluate((list) => {
+    const context = document.createElement("canvas").getContext("2d", { willReadFrequently: true })!;
+    const rgba = (value: string) => { context.clearRect(0, 0, 1, 1); context.fillStyle = value; context.fillRect(0, 0, 1, 1); const d = context.getImageData(0, 0, 1, 1).data; return [d[0], d[1], d[2], d[3] / 255]; };
+    const painted = (node: Element) => {
+      const layers: number[][] = [];
+      for (let e: Element | null = node; e; e = e.parentElement) { const c = rgba(getComputedStyle(e).backgroundColor); if (c[3] > 0) { layers.push(c); if (c[3] > .999) break; } }
+      return layers.reverse().reduce((under, c) => under.map((v, i) => v * (1 - c[3]) + c[i] * c[3]), [255, 255, 255]);
+    };
+    const luminance = (c: number[]) => { const f = (v: number) => { v /= 255; return v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; }; return .2126 * f(c[0]) + .7152 * f(c[1]) + .0722 * f(c[2]); };
+    return ["fear", "hope", "neutral"].map((tone) => {
+      const card = list.querySelector(`.sentiment-card[data-sentiment="${tone}"]`)!, row = painted(card), chip = card.querySelector(".feed-sentiment-chip")!;
+      const ink = luminance(rgba(getComputedStyle(card.querySelector(".sentiment-title")!).color)), back = luminance(row);
+      return { tone, row: row.map(Math.round), chip: getComputedStyle(chip).color, label: chip.textContent, contrast: (Math.max(ink, back) + .05) / (Math.min(ink, back) + .05) };
     });
-    // The bar is read from the screenshot, so it counts only when it is really painted (border, inset shadow or pseudo-element alike).
-    const bars: { tone: string; color: number[]; width: number }[] = [];
-    for (const row of rows) {
-      const card = list.locator(`.sentiment-card[data-sentiment="${row.tone}"]`).first();
-      await card.scrollIntoViewIfNeeded(); await page.mouse.move(2, 2);
-      const box = (await card.boundingBox())!;
-      const shot = await page.screenshot({ clip: { x: Math.round(box.x), y: Math.round(box.y + box.height / 2), width: 8, height: 1 } });
-      const pixels = await page.evaluate(async (base64) => {
-        const bitmap = await createImageBitmap(new Blob([Uint8Array.from(atob(base64), (c) => c.charCodeAt(0))], { type: "image/png" }));
-        const context = document.createElement("canvas").getContext("2d")!; context.drawImage(bitmap, 0, 0);
-        const d = context.getImageData(0, 0, 8, 1).data; return Array.from({ length: 8 }, (_, i) => [d[i * 4], d[i * 4 + 1], d[i * 4 + 2]]);
-      }, shot.toString("base64"));
-      const far = (a: number[], b: number[]) => Math.max(...a.map((v, i) => Math.abs(v - b[i])));
-      const solid = pixels.filter((pixel) => far(pixel, row.row) >= 24);
-      bars.push({ tone: row.tone, color: solid[Math.min(1, solid.length - 1)] ?? row.row, width: solid.length });
-    }
-    report[theme] = { rows, bars };
+  });
+  // The bar is read from the screenshot, so it counts only when it is really painted (border, inset shadow or pseudo-element alike).
+  const bars: { tone: string; color: number[]; width: number }[] = [];
+  for (const row of rows) {
+    const card = list.locator(`.sentiment-card[data-sentiment="${row.tone}"]`).first();
+    await card.scrollIntoViewIfNeeded(); await page.mouse.move(2, 2);
+    const box = (await card.boundingBox())!;
+    const shot = await page.screenshot({ clip: { x: Math.round(box.x), y: Math.round(box.y + box.height / 2), width: 8, height: 1 } });
+    const pixels = await page.evaluate(async (base64) => {
+      const bitmap = await createImageBitmap(new Blob([Uint8Array.from(atob(base64), (c) => c.charCodeAt(0))], { type: "image/png" }));
+      const context = document.createElement("canvas").getContext("2d")!; context.drawImage(bitmap, 0, 0);
+      const d = context.getImageData(0, 0, 8, 1).data; return Array.from({ length: 8 }, (_, i) => [d[i * 4], d[i * 4 + 1], d[i * 4 + 2]]);
+    }, shot.toString("base64"));
     const far = (a: number[], b: number[]) => Math.max(...a.map((v, i) => Math.abs(v - b[i])));
-    expect.soft(rows.map((row) => row.label), theme).toEqual(["공포", "희망", "중립"]);
-    expect.soft(new Set(rows.map((row) => row.row.join())).size, `${theme} tint`).toBe(3);
-    expect.soft(new Set(rows.map((row) => row.chip)).size, `${theme} chip`).toBe(3);
-    for (const bar of bars) expect.soft(bar.width, `${theme} ${bar.tone} bar width`).toBeGreaterThanOrEqual(3);
-    for (const [a, b] of [[0, 1], [0, 2], [1, 2]]) expect.soft(far(bars[a].color, bars[b].color), `${theme} bar ${bars[a].tone}/${bars[b].tone}`).toBeGreaterThanOrEqual(24);
-    for (const row of rows) expect.soft(row.contrast, `${theme} ${row.tone} title on ${row.row}`).toBeGreaterThanOrEqual(4.5);
-    await list.locator(".sentiment-card").first().scrollIntoViewIfNeeded();
-    await page.screenshot({ path: info.outputPath(`unified-${theme}.png`) });
-    // Split lanes stay plain in every theme: no sentiment bar (border or inset shadow), no chip.
-    await scope.getByRole("button", { name: "좌우 보기", exact: true }).click();
-    const lane = await scope.locator("#fear-lane .sentiment-card").first().evaluate((card) => { const style = getComputedStyle(card); return { shadow: style.boxShadow, border: parseFloat(style.borderLeftWidth) }; });
-    expect.soft(lane.shadow, `${theme} split lane`).not.toContain("4px"); expect.soft(lane.border, `${theme} split lane`).toBeLessThan(3);
-    await expect.soft(scope.locator(".feed-sentiment-chip"), `${theme} split lane`).toHaveCount(0);
+    const solid = pixels.filter((pixel) => far(pixel, row.row) >= 24);
+    bars.push({ tone: row.tone, color: solid[Math.min(1, solid.length - 1)] ?? row.row, width: solid.length });
   }
-  const file = info.outputPath("unified-themes.json"); await writeFile(file, JSON.stringify(report, null, 1)); await info.attach("unified-themes", { path: file, contentType: "application/json" });
+  const far = (a: number[], b: number[]) => Math.max(...a.map((v, i) => Math.abs(v - b[i])));
+  expect.soft(rows.map((row) => row.label)).toEqual(["공포", "희망", "중립"]);
+  expect.soft(new Set(rows.map((row) => row.row.join())).size, `tint`).toBe(3);
+  expect.soft(new Set(rows.map((row) => row.chip)).size, `chip`).toBe(3);
+  for (const bar of bars) expect.soft(bar.width, `${bar.tone} bar width`).toBeGreaterThanOrEqual(3);
+  for (const [a, b] of [[0, 1], [0, 2], [1, 2]]) expect.soft(far(bars[a].color, bars[b].color), `bar ${bars[a].tone}/${bars[b].tone}`).toBeGreaterThanOrEqual(24);
+  for (const row of rows) expect.soft(row.contrast, `${row.tone} title on ${row.row}`).toBeGreaterThanOrEqual(4.5);
+  await list.locator(".sentiment-card").first().scrollIntoViewIfNeeded();
+  await page.screenshot({ path: info.outputPath("unified.png") });
+  // Split lanes stay plain: no sentiment bar (border or inset shadow), no chip.
+  await scope.getByRole("button", { name: "좌우 보기", exact: true }).click();
+  const lane = await scope.locator("#fear-lane .sentiment-card").first().evaluate((card) => { const style = getComputedStyle(card); return { shadow: style.boxShadow, border: parseFloat(style.borderLeftWidth) }; });
+  expect.soft(lane.shadow, `split lane`).not.toContain("4px"); expect.soft(lane.border, `split lane`).toBeLessThan(3);
+  await expect.soft(scope.locator(".feed-sentiment-chip"), `split lane`).toHaveCount(0);
+  const file = info.outputPath("unified.json"); await writeFile(file, JSON.stringify({ rows, bars }, null, 1)); await info.attach("unified", { path: file, contentType: "application/json" });
 });
 
 for (const width of [320, 360, 390, 430, 768]) test(`metaverse and original Pierrot remain visible at ${width}px`, async ({ page }, info) => {

@@ -31,7 +31,7 @@ export function WorldPanel({ title, name, children, onClose, modal = false, orig
     const key = (event: KeyboardEvent) => {
       const floating = [...document.querySelectorAll('[role="menu"], [role="dialog"][aria-modal="true"]')]
         .some((node) => !node.hasAttribute("data-world-panel") && node.getClientRects().length > 0);
-      if (floating) return; // Existing theme/filter dialogs own their keyboard events.
+      if (floating) return; // Nested dialogs own their keyboard events.
       const all = document.querySelectorAll("[data-world-panel]");
       const active = document.activeElement?.closest("[data-world-panel]") ?? all[all.length - 1];
       if (active !== panel.current || event.defaultPrevented) return;
@@ -39,7 +39,7 @@ export function WorldPanel({ title, name, children, onClose, modal = false, orig
       if (innerDialog && innerDialog !== panel.current) return;
       if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); close.current(); }
       if (event.key !== "Tab" || (!modal && !window.matchMedia("(max-width: 760px)").matches)) return;
-      // A theme chooser may open its own portaled dialog above this panel.
+      // A nested dialog may be rendered in a portal above this panel.
       if ((event.target as Element).closest('[role="dialog"]') && !panel.current?.contains(event.target as Node)) return;
       const focusable = [...(panel.current?.querySelectorAll<HTMLElement>('button:not(:disabled),a[href],input,select,summary,[tabindex="0"]') ?? [])]
         .filter((element) => element.tabIndex >= 0 && element.getClientRects().length > 0);

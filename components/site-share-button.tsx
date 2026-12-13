@@ -1,8 +1,6 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { useTheme } from "@/components/theme-provider";
-import { buildThemedUrl, isWorldPath } from "@/lib/theme";
 
 const SITE_SHARE_TITLE = "곡소리닷컴";
 const SITE_SHARE_TEXT = "커뮤니티 분위기 지수와 게시판";
@@ -68,7 +66,6 @@ function CopyIcon() {
 }
 
 export function SiteShareButton() {
-  const { themeId } = useTheme();
   const [pending, setPending] = useState(false);
   const [status, setStatus] = useState<ShareStatus>("idle");
   const resetTimerRef = useRef<number | null>(null);
@@ -98,8 +95,7 @@ export function SiteShareButton() {
 
     const currentUrl = new URL(window.location.href);
     const path = `${currentUrl.pathname}${currentUrl.search}${currentUrl.hash}`;
-    // The room has no theme, so its share link carries none.
-    const shareUrl = isWorldPath(currentUrl.pathname) ? new URL(path, SITE_SHARE_URL).toString() : buildThemedUrl(path, themeId, SITE_SHARE_URL);
+    const shareUrl = new URL(path, SITE_SHARE_URL).toString();
     const preferShareIntent =
       window.matchMedia("(pointer: coarse)").matches || window.matchMedia("(max-width: 767px)").matches;
 

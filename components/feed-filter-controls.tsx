@@ -1,7 +1,7 @@
 "use client";
 
 import { startTransition, useEffect, useMemo, useRef, useState } from "react";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useFeedSelection } from "@/components/feed-selection-provider";
 import {
   SOURCE_GROUPS,
@@ -10,7 +10,7 @@ import {
 } from "@/lib/feed-source-groups";
 import { serializeSourceGroupSelection } from "@/lib/feed-source-groups";
 
-const buildFeedHref = ({ groupIds, baseSearch, pathname }: { groupIds: SourceGroupId[]; baseSearch: string; pathname: string }): string => {
+const buildFeedHref = ({ groupIds, baseSearch }: { groupIds: SourceGroupId[]; baseSearch: string }): string => {
   const params = new URLSearchParams(baseSearch);
   const serializedGroups = serializeSourceGroupSelection(groupIds);
   if (serializedGroups) {
@@ -21,18 +21,10 @@ const buildFeedHref = ({ groupIds, baseSearch, pathname }: { groupIds: SourceGro
   params.delete("channel");
   params.delete("source");
   const query = params.toString();
-  // Stay on the current home (개미인생 "/" or 웹 "/classic").
-  const base = pathname === "/classic" ? "/classic" : "/";
-  return query ? `${base}?${query}` : base;
+  return query ? `/?${query}` : "/";
 };
 
-const arraysEqual = (left: SourceGroupId[], right: SourceGroupId[]): boolean => {
-  return left.length === right.length && left.every((item, index) => right[index] === item);
-};
-
-/** `grid`: just the four source toggles in one row (the world feed dialog); `toolbar` adds 전체/전체해제. */
-export function FeedFilterControls({ selectedGroupIds, variant = "toolbar" }: { selectedGroupIds: SourceGroupId[]; variant?: "toolbar" | "grid" }) {
-  const pathname = usePathname();
+export function FeedFilterControls({ selectedGroupIds }: { selectedGroupIds: SourceGroupId[] }) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { activeGroupIds, setOptimisticGroupIds } = useFeedSelection();
@@ -66,7 +58,7 @@ export function FeedFilterControls({ selectedGroupIds, variant = "toolbar" }: { 
     const apply = () => {
       pendingApply.current = null;
       startTransition(() => {
-        router.push(buildFeedHref({ groupIds: nextGroupIds, baseSearch: searchParams.toString(), pathname }), { scroll: false });
+        router.push(buildFeedHref({ groupIds: nextGroupIds, baseSearch: searchParams.toString() }), { scroll: false });
       });
     };
     pendingApply.current = apply;
@@ -82,19 +74,6 @@ export function FeedFilterControls({ selectedGroupIds, variant = "toolbar" }: { 
     scheduleApply(nextGroupIds);
   };
 
-  const onSelectAll = () => {
-    setPendingGroupIds(SOURCE_GROUP_IDS);
-    scheduleApply(SOURCE_GROUP_IDS);
-  };
-
-  const onClearAll = () => {
-    setPendingGroupIds([]);
-    scheduleApply([]);
-  };
-
-  const allSelected = arraysEqual(pendingGroupIds, SOURCE_GROUP_IDS);
-  const noneSelected = pendingGroupIds.length === 0;
-
   const groupButtons = SOURCE_GROUPS.map((group) => (
     <button
       key={group.id}
@@ -107,32 +86,5 @@ export function FeedFilterControls({ selectedGroupIds, variant = "toolbar" }: { 
     </button>
   ));
 
-  if (variant === "grid") {
-    return <div className="feed-channel-buttons feed-source-grid" role="group" aria-label="출처 선택">{groupButtons}</div>;
-  }
-
-  return (
-    <div className="feed-filter-toolbar">
-      <div className="feed-selection-actions" aria-label="전체 선택">
-        <button
-          type="button"
-          className={`filter-chip ${allSelected ? "filter-chip-active" : ""}`}
-          onClick={onSelectAll}
-        >
-          전체
-        </button>
-        <button
-          type="button"
-          className={`filter-chip ${noneSelected ? "filter-chip-active" : ""}`}
-          onClick={onClearAll}
-        >
-          전체해제
-        </button>
-      </div>
-
-      <div className="feed-channel-buttons" aria-label="커뮤니티 묶음">
-        {groupButtons}
-      </div>
-    </div>
-  );
+  return <div className="feed-channel-buttons feed-source-grid" role="group" aria-label="출처 선택">{groupButtons}</div>;
 }

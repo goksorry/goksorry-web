@@ -6,7 +6,6 @@ import {
   DEFAULT_CHANGE_COLOR_MODE,
   normalizeChangeColorMode
 } from "@/lib/change-color-mode";
-import { DEFAULT_THEME_ID, THEME_COOKIE_DEFINITION, THEME_PARAM_NAME, THEME_REQUEST_HEADER, normalizeThemeId } from "@/lib/theme";
 
 const CANONICAL_HOST = "goksorry.com";
 const LEGACY_HOSTS = new Set(["www.goksorry.com"]);
@@ -57,25 +56,24 @@ export function middleware(request: NextRequest) {
     return NextResponse.redirect(canonicalUrl, 308);
   }
 
-  if (request.nextUrl.pathname === "/analysis") {
-    const home = request.nextUrl.clone();
-    home.pathname = "/";
-    return NextResponse.redirect(home, 307);
+  // Old bookmarks keep the selected channels, stock and scene.
+  const { pathname, searchParams } = request.nextUrl;
+  const oldHome = pathname === "/classic" || pathname === "/analysis";
+  const retiredOption = searchParams.has("theme") && !pathname.startsWith("/api/") && !pathname.startsWith("/_next/");
+  if (oldHome || (retiredOption && (request.method === "GET" || request.method === "HEAD"))) {
+    const target = request.nextUrl.clone();
+    if (oldHome) target.pathname = "/";
+    target.searchParams.delete("theme");
+    return NextResponse.redirect(target, pathname === "/analysis" ? 307 : 308);
   }
 
   const nonce = crypto.randomUUID().replace(/-/g, "");
   const csp = buildCsp(nonce);
-  const themeFromParam = request.nextUrl.searchParams.has(THEME_PARAM_NAME)
-    ? normalizeThemeId(request.nextUrl.searchParams.get(THEME_PARAM_NAME)) ?? DEFAULT_THEME_ID
-    : null;
-  const themeFromCookie = normalizeThemeId(request.cookies.get(THEME_COOKIE_DEFINITION.key)?.value);
-  const initialThemeId = themeFromParam ?? themeFromCookie ?? DEFAULT_THEME_ID;
   const initialChangeColorMode =
     normalizeChangeColorMode(request.cookies.get(CHANGE_COLOR_MODE_COOKIE_DEFINITION.key)?.value) ?? DEFAULT_CHANGE_COLOR_MODE;
 
   const requestHeaders = new Headers(request.headers);
   requestHeaders.set("x-nonce", nonce);
-  requestHeaders.set(THEME_REQUEST_HEADER, initialThemeId);
   requestHeaders.set(CHANGE_COLOR_MODE_REQUEST_HEADER, initialChangeColorMode);
 
   const response = NextResponse.next({

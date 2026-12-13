@@ -56,11 +56,11 @@ test("latest evidence sorted across all three sides; no repeated or fabricated e
 test("index 0, 5, 10 spans the full graph", () => {
   expect([0, 5, 10].map(timelineY)).toEqual([60, 34, 8]);
 });
-test("headlines distinguish empty, neutral-only and sparse data from calm", () => {
+test("headlines report insufficient directional samples for sparse and neutral-only data", () => {
   const rows = worldRows().slice(0, 4);
   expect(worldHeadline(worldSummary([]))).toBe("분석 표본 없음");
   expect(worldHeadline(worldSummary(rows.slice(0, 1)))).toBe("표본 부족");
-  expect(worldHeadline(worldSummary(rows.map((r) => ({ ...r, label: "neutral" as WorldSide }))))).toContain("중립");
+  expect(worldHeadline(worldSummary(rows.map((r) => ({ ...r, label: "neutral" as WorldSide }))))).toContain("표본 부족");
   const frame = buildWorldFrame(rows);
   expect(frameStatus(frame, false, "", Date.now())).toContain("최초");
   expect(frameStatus(frame, true, "503", Date.now())).toContain("마지막 정상");

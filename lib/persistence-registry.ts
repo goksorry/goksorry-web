@@ -52,16 +52,6 @@ export const CLIENT_PERSISTENCE_DEFINITIONS = {
     path: "/",
     sameSite: "Lax"
   },
-  cleanFilter: {
-    kind: "cookie",
-    key: "goksorry-clean-filter",
-    category: "essential",
-    label: "예쁜말 필터 설정",
-    description: "피드의 예쁜말 필터 켜짐/꺼짐 상태를 저장합니다.",
-    maxAgeSeconds: ONE_YEAR_IN_SECONDS,
-    path: "/",
-    sameSite: "Lax"
-  },
   guestChatNickname: {
     kind: "cookie",
     key: "goksorry_guest_chat_nickname",
@@ -78,23 +68,6 @@ export const CLIENT_PERSISTENCE_DEFINITIONS = {
     category: "essential",
     label: "채팅 사이드바 상태",
     description: "데스크탑 채팅 사이드바의 열림/접힘 상태를 저장합니다."
-  },
-  themeMode: {
-    kind: "localStorage",
-    key: "goksorry-theme",
-    category: "essential",
-    label: "테마 설정",
-    description: "사이트 전체 테마 선택을 저장합니다."
-  },
-  themeModeCookie: {
-    kind: "cookie",
-    key: "goksorry-theme-mode",
-    category: "essential",
-    label: "테마 설정",
-    description: "첫 화면부터 선택한 테마로 렌더링하기 위해 사이트 전체 테마 선택을 저장합니다.",
-    maxAgeSeconds: ONE_YEAR_IN_SECONDS,
-    path: "/",
-    sameSite: "Lax"
   },
   changeColorMode: {
     kind: "localStorage",

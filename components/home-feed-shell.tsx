@@ -1,5 +1,4 @@
 "use client";
-import { sampleQuality } from "@/lib/sample-quality";
 import { CommunitySourceLinks } from "@/components/community-source-links";
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
@@ -14,7 +13,6 @@ import type { FeedRow } from "@/lib/feed-data";
 type FeedApiPayload = {
   rows: FeedRow[];
   summary?: FeedPage["summary"];
-  stocks?: FeedPage["stocks"];
   generated_at?: string;
   nextOffset: number | null;
   hasMore: boolean;
@@ -25,7 +23,6 @@ const DEFAULT_FEED_ERROR = "피드 데이터를 준비하지 못했습니다.";
 
 const normalizeFeedPayload = (payload: Partial<FeedApiPayload> | null): FeedApiPayload => ({
   summary: payload?.summary,
-  stocks: payload?.stocks,
   generated_at: payload?.generated_at,
   rows: Array.isArray(payload?.rows) ? payload.rows : [],
   nextOffset: typeof payload?.nextOffset === "number" ? payload.nextOffset : null,
@@ -41,11 +38,7 @@ type Props = {
   windowHours: number;
   initialLimit: number;
   scope?: { symbol?: string; community?: SourceGroupId };
-  embedded?: boolean;
   scopeControl?: ReactNode;
-  /** Extra control at the right end of the 좌우 보기/통합 보기 row (embedded: the 예쁜말 toggle). */
-  viewControlsEnd?: ReactNode;
-  onSummary?: (summary: FeedPage["summary"] | undefined, error: string, loading: boolean, stocks: FeedPage["stocks"] | undefined) => void;
 };
 
 export function HomeFeedShell(props: Props) {
@@ -54,14 +47,13 @@ export function HomeFeedShell(props: Props) {
   </FeedSelectionProvider>;
 }
 
-function ScopedFeed({ timezone, selectedGroupIds, windowHours, initialLimit, scope, embedded = false, scopeControl, viewControlsEnd, onSummary }: Props) {
+function ScopedFeed({ timezone, selectedGroupIds, windowHours, initialLimit, scope, scopeControl }: Props) {
   const { activeGroupIds } = useFeedSelection();
   const channels = serializeSourceGroupSelection(activeGroupIds);
   const symbol = scope?.symbol ?? "";
   const asOfRef = useRef("");
   const [sentiment, setSentiment] = useState<"all" | "bearish" | "bullish" | "neutral">("all");
   const [summary, setSummary] = useState<FeedPage["summary"]>();
-  const [stocks, setStocks] = useState<FeedPage["stocks"]>();
   const [rows, setRows] = useState<FeedRow[]>([]);
   const [errorMessage, setErrorMessage] = useState("");
   const [loadMoreError, setLoadMoreError] = useState("");
@@ -121,7 +113,6 @@ function ScopedFeed({ timezone, selectedGroupIds, windowHours, initialLimit, sco
 
         setRows(payload.rows);
         setSummary(payload.summary);
-        setStocks(payload.stocks);
         asOfRef.current = payload.generated_at ?? "";
         setErrorMessage(payload.errorMessage);
         setHasMore(payload.hasMore && !payload.errorMessage);
@@ -164,7 +155,6 @@ function ScopedFeed({ timezone, selectedGroupIds, windowHours, initialLimit, sco
         if (controller.signal.aborted) return;
         setRows([...new Map(fresh.map(row => [row.post_key, row])).values()]);
         setSummary(first.summary);
-        setStocks(first.stocks);
         asOfRef.current = first.generated_at ?? "";
         setHasMore(last.hasMore); setNextOffset(last.nextOffset);
         setErrorMessage(""); setLoadMoreError("");
@@ -183,8 +173,6 @@ function ScopedFeed({ timezone, selectedGroupIds, windowHours, initialLimit, sco
       loadMoreControllerRef.current?.abort();
     };
   }, []);
-
-  useEffect(() => { onSummary?.(summary, errorMessage, loadingInitial, stocks); }, [summary, errorMessage, loadingInitial, stocks, onSummary]);
 
   const onRetryInitial = () => {
     setReloadKey((current) => current + 1);
@@ -230,13 +218,10 @@ function ScopedFeed({ timezone, selectedGroupIds, windowHours, initialLimit, sco
 
   return (
     <>
-      <section id="feed-top" aria-busy={refreshing} className={`panel feed-filter-panel scroll-anchor${embedded ? " feed-embedded-controls" : ""}`}>
-        {!embedded && <><h1>커뮤니티 분위기</h1><p className="muted">최근 {windowHours}시간 분위기 집계. AI 분류에는 오류가 있을 수 있습니다.</p></>}
-        {embedded ? <div className="feed-scope-controls">{scopeControl}<FeedFilterControls selectedGroupIds={selectedGroupIds} variant="grid" /></div>
-          : !scope && <FeedFilterControls selectedGroupIds={selectedGroupIds} />}
+      <section id="feed-top" aria-busy={refreshing} className="panel feed-filter-panel scroll-anchor feed-embedded-controls">
+        <div className="feed-scope-controls">{scopeControl}<FeedFilterControls selectedGroupIds={selectedGroupIds} /></div>
       </section>
-      {!embedded && summary && <p className="feed-scope-summary">최근 {windowHours}시간 · 표본 {summary.total}건 · 희망 {summary.bullish}건 · 공포 {summary.bearish}건 · 중립 {summary.neutral}건{sampleQuality(summary).limited && " · 표본 부족"}{summary.data_at && <> · <time dateTime={summary.data_at}>{new Date(summary.data_at).toLocaleString("ko-KR", { timeZone: timezone })} 기준</time></>}</p>}
-      {rows.length > 0 && <SentimentFeed compact={embedded} sentiment={sentiment} onSentimentChange={setSentiment} summary={summary} rows={rows} errorMessage={errorMessage} timezone={timezone} loading={loadingInitial} />}
+      {rows.length > 0 && <SentimentFeed sentiment={sentiment} onSentimentChange={setSentiment} summary={summary} rows={rows} errorMessage={errorMessage} timezone={timezone} loading={loadingInitial} />}
       <CommunitySourceLinks groups={activeGroupIds} />
 
       <div className="feed-pagination" aria-live="polite">

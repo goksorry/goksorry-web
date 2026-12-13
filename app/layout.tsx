@@ -2,29 +2,18 @@ import type { Metadata } from "next";
 import { getServerSession } from "next-auth";
 import { headers } from "next/headers";
 import { Suspense } from "react";
-import Script from "next/script";
 import "@/app/globals.css";
-import "@/app/theme-tokens.css";
-import "@/app/theme-shells.css";
-import "@/app/theme-excel.css";
-import "@/app/theme-docs.css";
-import "@/app/theme-vscode.css";
 import { AnalyticsScripts } from "@/components/analytics-scripts";
 import { ChatDock } from "@/components/chat-dock";
 import { ChatSidebar } from "@/components/chat-sidebar";
 import { CookieConsentBanner } from "@/components/cookie-consent-banner";
 import { CookieConsentProvider } from "@/components/cookie-consent-provider";
 import { AuthSessionProvider } from "@/components/auth-session-provider";
-import { CleanFilterOverlay } from "@/components/clean-filter-overlay";
-import { CleanFilterProvider } from "@/components/clean-filter-provider";
-import { FirstVisitHeaderHint } from "@/components/first-visit-header-hint";
 import { PolicyChangeBanner } from "@/components/policy-change-banner";
 import { ProfileSetupRedirect } from "@/components/profile-setup-redirect";
 import { SiteFooter } from "@/components/site-footer";
+import { SiteLayout } from "@/components/site-layout";
 import { SiteHeader } from "@/components/site-header";
-import { ThemeChrome } from "@/components/theme-shells";
-import { ThemeFavicon } from "@/components/theme-favicon";
-import { ThemeProvider } from "@/components/theme-provider";
 import { getChatServerEnv } from "@/lib/env";
 import { authOptions } from "@/lib/auth";
 import { SITE_DESCRIPTION, SITE_NAME, SITE_URL } from "@/lib/seo";
@@ -33,7 +22,6 @@ import {
   DEFAULT_CHANGE_COLOR_MODE,
   normalizeChangeColorMode
 } from "@/lib/change-color-mode";
-import { DEFAULT_THEME_ID, THEME_REQUEST_HEADER, getThemeAttributeValues, getThemeInitScript, normalizeThemeId } from "@/lib/theme";
 
 const googleAnalyticsMeasurementId = "G-9X029VJV3K";
 
@@ -70,56 +58,34 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const chatEnv = getChatServerEnv();
   const initialSession = await getServerSession(authOptions);
   const requestHeaders = headers();
-  const initialThemeId = normalizeThemeId(requestHeaders.get(THEME_REQUEST_HEADER)) ?? DEFAULT_THEME_ID;
   const initialChangeColorMode =
     normalizeChangeColorMode(requestHeaders.get(CHANGE_COLOR_MODE_REQUEST_HEADER)) ?? DEFAULT_CHANGE_COLOR_MODE;
-  const initialThemeAttributes = getThemeAttributeValues(initialThemeId, "light");
 
   return (
-    <html
-      lang="ko"
-      suppressHydrationWarning
-      data-theme-id={initialThemeAttributes.themeId}
-      data-theme={initialThemeAttributes.theme}
-      data-theme-shell={initialThemeAttributes.shell}
-      data-theme-family={initialThemeAttributes.family}
-      data-theme-tone={initialThemeAttributes.tone}
-      data-theme-effective-tone={initialThemeAttributes.effectiveTone}
-      data-change-color-mode={initialChangeColorMode}
-    >
+    <html lang="ko" data-change-color-mode={initialChangeColorMode}>
       <body>
-        <Script id="theme-init" strategy="beforeInteractive">
-          {getThemeInitScript()}
-        </Script>
         <AuthSessionProvider session={initialSession}>
           <CookieConsentProvider>
             <AnalyticsScripts measurementId={googleAnalyticsMeasurementId} />
-            <CleanFilterProvider>
-              <ThemeProvider initialThemeId={initialThemeId} initialChangeColorMode={initialChangeColorMode}>
-                <ThemeFavicon />
-                <CleanFilterOverlay />
-                <FirstVisitHeaderHint />
-                <ThemeChrome
-                  defaultHeader={<SiteHeader />}
-                  policyBanner={
-                    <Suspense fallback={null}>
-                      <PolicyChangeBanner />
-                    </Suspense>
-                  }
-                  footer={<SiteFooter />}
-                  mobileChatDock={<ChatDock enabled={chatEnv.enabled} />}
-                  desktopChatSidebar={<ChatSidebar enabled={chatEnv.enabled} />}
-                >
-                  <main className="main">
-                    <Suspense fallback={null}>
-                      <ProfileSetupRedirect />
-                    </Suspense>
-                    {children}
-                  </main>
-                </ThemeChrome>
-                <CookieConsentBanner />
-              </ThemeProvider>
-            </CleanFilterProvider>
+            <SiteLayout
+              header={<SiteHeader />}
+              policyBanner={
+                <Suspense fallback={null}>
+                  <PolicyChangeBanner />
+                </Suspense>
+              }
+              footer={<SiteFooter />}
+              mobileChatDock={<ChatDock enabled={chatEnv.enabled} />}
+              desktopChatSidebar={<ChatSidebar enabled={chatEnv.enabled} />}
+            >
+              <main className="main">
+                <Suspense fallback={null}>
+                  <ProfileSetupRedirect />
+                </Suspense>
+                {children}
+              </main>
+            </SiteLayout>
+            <CookieConsentBanner />
           </CookieConsentProvider>
         </AuthSessionProvider>
       </body>

@@ -27,7 +27,7 @@ test("wall carries live data without a modal; panels open details with keyboard 
   const frame = await prepareWorld(page); await page.goto("/");
   const index = page.locator("#world-index-wall"), feed = page.locator("#world-feed-wall");
   await expect(index).toContainText(`분석 표본 ${frame.overall.total}건`);
-  await expect(feed.locator("li p").first()).toContainText("오늘의 생각");
+  await expect(feed.locator("li p").first()).toContainText(/희망 \d+ · 공포 \d+ · 중립 \d+/);
   await expect(feed).not.toContainText("시발");
   await expect(page.locator('[data-wall-panel="market"]')).toContainText("1,234.56");
   await expect(page.locator('[data-wall-panel="room"]')).toContainText("존버는 승리한다");
@@ -41,15 +41,15 @@ test("wall carries live data without a modal; panels open details with keyboard 
   await details.click(); await expect(dialog(page)).toBeVisible();
   await expect(page.getByRole("dialog")).toHaveCount(1);
   await page.getByRole("tab", { name: "지수", exact: true }).focus(); await page.keyboard.press("ArrowRight");
-  await expect(page.getByRole("tab", { name: "피드", exact: true })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("tab", { name: "출처", exact: true })).toHaveAttribute("aria-selected", "true");
   await page.keyboard.press("End"); await expect(page.getByRole("tab", { name: "곡소리방", exact: true })).toBeFocused();
   await page.keyboard.press("Home"); await expect(page.getByRole("tab", { name: "지수", exact: true })).toBeFocused();
   await page.keyboard.press("Escape"); await expect(dialog(page)).toHaveCount(0); await expect(details).toBeFocused();
   await details.click(); await page.locator(".world-modal-backdrop").click({ position: { x: 4, y: 4 } });
   await expect(dialog(page)).toHaveCount(0); await expect(details).toBeFocused();
   // Each wall region opens its own detail: feed → full feed with original links, room → posting UI.
-  await feed.getByRole("button", { name: "곡소리 피드 전체 보기" }).click();
-  await expect(page.getByRole("tab", { name: "피드", exact: true })).toHaveAttribute("aria-selected", "true");
+  await feed.getByRole("button", { name: "분위기와 출처 보기" }).click();
+  await expect(page.getByRole("tab", { name: "출처", exact: true })).toHaveAttribute("aria-selected", "true");
   await expect(dialog(page).locator(".sentiment-title").first()).toHaveAttribute("href", /^https:\/\/example.com/);
   await page.keyboard.press("Escape");
   await page.locator('[data-wall-panel="room"]').getByRole("button", { name: "곡소리방 열기·글쓰기" }).click();
@@ -73,9 +73,7 @@ test("stock and community scope stays in same layer; evidence filter and origina
   await expect(page.locator(".world-battle-scope")).toContainText("삼성전자");
   // The camps follow the picked stock; a camp moves on to its evidence.
   await page.locator(".world-camps").getByRole("button", { name: /희망군/ }).click();
-  await expect(dialog(page)).toHaveAccessibleName("삼성전자 희망군 · 분위기와 근거");
-  await expect(page.getByRole("link", { name: /삼성전자 오늘의 생각/ }).first()).toHaveAttribute("href", /^https:\/\/example.com/);
-  await page.getByRole("button", { name: "클린필터 끄기", exact: true }).click();
+  await expect(dialog(page)).toHaveAccessibleName("삼성전자 희망군 · 분위기와 출처");
   await expect(page.getByRole("link", { name: /삼성전자 시발/ }).first()).toBeVisible();
   await page.getByRole("tab", { name: "지수", exact: true }).click();
   // The index tab offers communities only (the former 재난방송 list); stocks are chosen in the battle and the feed tab.
@@ -87,7 +85,7 @@ test("stock and community scope stays in same layer; evidence filter and origina
   await page.keyboard.press("Tab");
   expect(await dialog(page).evaluate((node) => node.contains(document.activeElement))).toBe(true);
   await page.getByRole("button", { name: "전체 보기", exact: true }).click();
-  await expect(dialog(page)).toHaveAccessibleName("전체 커뮤니티 · 지수와 피드");
+  await expect(dialog(page)).toHaveAccessibleName("전체 커뮤니티 · 지수와 출처");
   await page.keyboard.press("Escape"); await expect(page).toHaveURL(/stock=S0/);
   // An old 재난방송 link opens the plaza, whose wall carries the community board: each community opens its evidence.
   await page.goto("/?scene=broadcast"); await expect(page).not.toHaveURL(/scene=/);
@@ -95,26 +93,26 @@ test("stock and community scope stays in same layer; evidence filter and origina
   const board = page.locator('[data-wall-panel="communities"]');
   await expect(board.getByRole("button")).toHaveCount(4);
   await expect(board.getByRole("button").first()).toContainText(/토스증권.*곡소리 지수 \d+\.\d \/ 10.*공포 \d+% · 희망 \d+%/);
-  await board.getByRole("button", { name: /^뽐뿌/ }).click(); await expect(dialog(page)).toHaveAccessibleName("뽐뿌 · 분위기와 근거");
+  await board.getByRole("button", { name: /^뽐뿌/ }).click(); await expect(dialog(page)).toHaveAccessibleName("뽐뿌 · 분위기와 출처");
 });
 
-test("existing feed deep links, filters, more, theme and auth stay accessible", async ({ page }) => {
+test("existing feed deep links, filters, more and auth stay accessible", async ({ page }) => {
   await prepareWorld(page); await page.goto("/?channels=toss&feed=1");
   // ?feed=1 opens the full feed dialog; filters and paging live there, not on the wall.
   const wall = dialog(page);
-  await expect(page.getByRole("tab", { name: "피드", exact: true })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("tab", { name: "출처", exact: true })).toHaveAttribute("aria-selected", "true");
   // No visible title: the tabs fill the heading row and ✕ sits at its right end.
   const heading = wall.locator(".world-panel-heading");
   await expect(heading.locator("h2")).toHaveCount(0);
   await expect(heading.getByRole("tablist", { name: "정보 전환" })).toBeVisible();
-  const close = heading.getByRole("button", { name: "전체 커뮤니티 · 지수와 피드 닫기", exact: true });
+  const close = heading.getByRole("button", { name: "전체 커뮤니티 · 지수와 출처 닫기", exact: true });
   const [bar, x] = [await heading.boundingBox(), await close.boundingBox()];
   expect(bar!.x + bar!.width - (x!.x + x!.width)).toBeLessThan(24);
-  // No stock dropdown; the four sources are always shown and 예쁜말 ends the 좌우/통합 row.
+  // No stock dropdown; the four sources are always shown.
   await expect(wall.locator("select")).toHaveCount(0);
   await expect(wall.locator(".feed-channel-buttons .filter-chip-active")).toHaveText("토스증권");
-  await expect(wall.locator(".clean-filter-toggle")).toHaveCount(1);
-  await expect(wall.getByRole("group", { name: "피드 보기 방식" }).locator(".clean-filter-toggle")).toBeVisible();
+  await expect(wall.getByRole("group", { name: "피드 보기 방식" })).toBeVisible();
+  await expect(wall.locator(".clean-filter-toggle")).toHaveCount(0);
   while (await wall.getByRole("button", { name: "더 보기", exact: true }).count()) {
     await wall.getByRole("button", { name: "더 보기", exact: true }).click();
     await expect(wall.getByRole("button", { name: "불러오는 중...", exact: true })).toHaveCount(0);
@@ -131,11 +129,11 @@ test("existing feed deep links, filters, more, theme and auth stay accessible", 
   expect(await tabpanel.locator(".world-footnote").evaluate((node) => parseFloat(getComputedStyle(node).fontSize))).toBeLessThan(14);
   await page.keyboard.press("Escape"); await page.getByRole("button", { name: "메뉴", exact: false }).first().click();
   const menu = page.locator('[data-world-panel="menu"]');
-  // The menu opens with the site header (no account, no theme: the account lives in the top bar), then the settings, then the footer.
+  // The menu opens with the site header (the account lives in the top bar), then the settings, then the footer.
   await expect(menu.locator(".world-panel-body > *").first()).toHaveClass(/\bheader\b/);
   await expect(menu.getByRole("button", { name: "구글 로그인", exact: true })).toHaveCount(0);
   await expect(menu.getByRole("button", { name: /테마 선택|등락률 색상 선택/ })).toHaveCount(0);
-  await expect(menu.locator(".clean-filter-toggle")).toHaveCount(1); await expect(menu.locator(".header .clean-filter-toggle")).toHaveCount(1);
+  await expect(menu.locator(".clean-filter-toggle")).toHaveCount(0);
   await expect(menu.getByRole("heading", { name: "장면 이동" })).toHaveCount(0);
   await expect(menu.locator(".world-settings p, .world-settings .world-note")).toHaveCount(0);
   await expect(menu.getByRole("link", { name: "이용약관", exact: true })).toBeVisible();
@@ -143,28 +141,23 @@ test("existing feed deep links, filters, more, theme and auth stay accessible", 
   await expect(page.locator(".world-topbar .world-account").getByRole("button", { name: "구글 로그인", exact: true })).toBeVisible();
 });
 
-test("the room has no theme: ?theme is dropped, the world keeps its palette, classic mode brings the theme back", async ({ page }) => {
-  await prepareWorld(page); await page.goto("/?theme=excel-dark&channels=toss");
-  await expect.poll(() => new URL(page.url()).searchParams.get("theme")).toBeNull(); await expect(page).toHaveURL(/channels=toss/);
-  const html = page.locator("html");
-  await expect(html).toHaveAttribute("data-theme", "dark"); await expect(html).toHaveAttribute("data-theme-shell", "default");
-  await expect(page.getByTestId("program-shell")).toHaveCount(0);
-  await page.getByRole("button", { name: "메뉴", exact: false }).first().click();
-  const menu = page.locator('[data-world-panel="menu"]');
-  await expect(menu.getByRole("button", { name: /테마 선택/ })).toHaveCount(0);
+test("old preferences cannot change the room, menus or market color setting", async ({ page }) => {
+  await prepareWorld(page);
+  await page.context().addCookies([{ name: "goksorry-theme-mode", value: "excel-light", domain: "127.0.0.1", path: "/" }]);
+  await page.addInitScript(() => localStorage.setItem("goksorry-theme", "vscode-dark"));
+  await page.goto("/?theme=docs-light&channels=toss");
+  await expect(page).toHaveURL(/\/\?channels=toss$/);
+  await expect(page.locator(".world-root")).toBeVisible();
+  await expect(page.locator("[data-theme], [data-theme-shell], .mode-switch, .theme-menu")).toHaveCount(0);
+  await page.getByRole("button", { name: "메뉴", exact: true }).click();
   await expect(page.locator(".world-panel")).toHaveCSS("background-color", "rgb(16, 27, 34)");
-  await page.keyboard.press("Escape"); await expect(menu).toHaveCount(0);
-  // Every frame across the soft navigations must root the look of the page it shows (no frame of the other one's colours).
-  await page.evaluate(() => { const w = window as unknown as { mixed: string[] }; w.mixed = []; const tick = () => { const root = document.documentElement, room = !!document.querySelector(".world-page");
-    if (room !== (root.dataset.themeShell === "default" && root.dataset.theme === "dark")) w.mixed.push(`${location.pathname} ${root.dataset.themeId}`); requestAnimationFrame(tick); }; requestAnimationFrame(tick); });
-  await page.locator(".world-topbar .mode-switch").getByRole("link", { name: "웹", exact: true }).click();
-  await expect(page).toHaveURL(/\/classic\?.*theme=excel-dark/);
-  await expect(html).toHaveAttribute("data-theme-id", "excel-dark"); await expect(html).toHaveAttribute("data-theme-shell", "excel");
-  await expect(page.getByTestId("program-shell")).toBeVisible();
-  await page.goBack(); await expect(page.locator(".world-root")).toBeVisible(); await expect(html).toHaveAttribute("data-theme-shell", "default");
-  expect(new URL(page.url()).searchParams.get("theme")).toBeNull();
-  await page.goForward(); await expect(page.getByTestId("program-shell")).toBeVisible(); await expect(html).toHaveAttribute("data-theme-id", "excel-dark");
-  expect(await page.evaluate(() => (window as unknown as { mixed: string[] }).mixed)).toEqual([]);
+  await expect(page.getByRole("button", { name: /테마 선택/ })).toHaveCount(0);
+  await page.getByRole("button", { name: "등락률 색상 미국식" }).click();
+  await expect(page.locator("html")).toHaveAttribute("data-change-color-mode", "us");
+  expect(await page.evaluate(() => localStorage.getItem("goksorry-change-color-mode"))).toBe("us");
+  await page.reload();
+  await expect(page.locator("html")).toHaveAttribute("data-change-color-mode", "us");
+  expect(await page.evaluate(() => localStorage.getItem("goksorry-theme"))).toBe("vscode-dark");
 });
 
 test("portrait frames one wall section; arrows, overview, header shortcuts and 44px targets", async ({ page }) => {
@@ -174,7 +167,7 @@ test("portrait frames one wall section; arrows, overview, header shortcuts and 4
   await expect(stage(page)).not.toHaveAttribute("data-renderer", "loading");
   expect(await page.evaluate(() => document.documentElement.scrollHeight <= innerHeight)).toBe(true);
   expect(await page.locator(".world-topbar").evaluate((node) => node.getBoundingClientRect().top)).toBe(0);
-  // Both logos, the shortcuts, the mode switch, the menu and the account fit in one 390px bar; the account sits at its right end.
+  // Both logos, the shortcuts, the menu and the account fit in one 390px bar; the account sits at its right end.
   const bar = await page.locator(".world-topbar").evaluate((node) => { const box = node.getBoundingClientRect(), parts = [...node.querySelectorAll(".world-brand, .world-hud-actions, .world-account")].map((e) => e.getBoundingClientRect());
     return { fits: node.scrollWidth <= node.clientWidth && parts.every((r) => r.left >= box.left && r.right <= box.right && r.top >= box.top && r.bottom <= box.bottom), gap: box.right - parts[2].right, last: node.lastElementChild?.className }; });
   expect(bar.fits).toBe(true); expect(bar.last).toBe("world-account"); expect(bar.gap).toBeLessThanOrEqual(12);
@@ -192,14 +185,15 @@ test("portrait frames one wall section; arrows, overview, header shortcuts and 4
   await page.locator(".world-index-toggle").click();
   await expect(page.getByRole("tab", { name: "지수", exact: true })).toHaveAttribute("aria-selected", "true"); await page.keyboard.press("Escape");
   await page.locator(".world-feed-toggle").click();
-  await expect(page.getByRole("tab", { name: "피드", exact: true })).toHaveAttribute("aria-selected", "true"); await page.keyboard.press("Escape");
+  await expect(page.getByRole("tab", { name: "출처", exact: true })).toHaveAttribute("aria-selected", "true"); await page.keyboard.press("Escape");
   // Three scene tabs; the battle's stock picker keeps readable labels and full-size targets.
   await expect(page.getByRole("navigation", { name: "월드 장면 선택" }).locator("button b")).toHaveText(["광장", "전장", "극장"]);
   await nav(page, "심리 전장").click(); await page.getByRole("button", { name: "진영·종목 선택 열기" }).click();
   const labels = await page.locator(".world-stock-list strong").evaluateAll((elements) => elements.map((e) => parseFloat(getComputedStyle(e).fontSize)));
   expect(labels.every((value) => value >= 14)).toBe(true);
-  const targets = await page.locator(".world-stock-list button,.world-hud-actions button,.world-hud-actions a,.world-bottom button").evaluateAll((elements) => elements.map((e) => e.getBoundingClientRect().height));
-  expect(targets.every((value) => value >= 44)).toBe(true);
+  // The stock panel scales up from the board. Measure its final touch targets.
+  const targets = page.locator(".world-stock-list button,.world-hud-actions button,.world-bottom button");
+  await expect.poll(() => targets.evaluateAll(buttons => Math.min(...buttons.map(button => button.getBoundingClientRect().height)))).toBeGreaterThanOrEqual(44);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
 
@@ -728,7 +722,7 @@ test("a dialog opens on the side of the wall panel that opened it", async ({ pag
   }
   // Right of the wall: the feed. Its two-lane tab is wider than a third of the screen, so it is
   // checked against the right edge; the standard-width tab of the same dialog sits in the right third.
-  await page.getByRole("button", { name: "곡소리 피드 전체 보기" }).click(); await settled();
+  await page.getByRole("button", { name: "분위기와 출처 보기" }).click(); await settled();
   await expect(page.locator(".world-modal-backdrop")).toHaveAttribute("data-side", "right");
   const feed = (await dialog(page).boundingBox())!;
   expect(1440 - (feed.x + feed.width)).toBeLessThanOrEqual(25); expect(feed.x).toBeGreaterThan(1440 - (feed.x + feed.width));
@@ -738,7 +732,7 @@ test("a dialog opens on the side of the wall panel that opened it", async ({ pag
   // The community board under the feed opens a community's evidence on the right too.
   await page.locator('[data-wall-panel="communities"]').getByRole("button", { name: /^블라인드/ }).click(); await settled();
   await expect(page.locator(".world-modal-backdrop")).toHaveAttribute("data-side", "right");
-  await expect(dialog(page)).toHaveAccessibleName("블라인드 · 분위기와 근거");
+  await expect(dialog(page)).toHaveAccessibleName("블라인드 · 분위기와 출처");
   await page.keyboard.press("Escape"); await expect(dialog(page)).toHaveCount(0);
 });
 
@@ -949,7 +943,7 @@ test("resting ants look up at the wall; more hopeful data increases the bright c
   }
 });
 
-test("first visit guidance lives inside menu; cookie banner does not cover information", async ({ page }) => {
+test("first visit shows the cookie banner without obsolete setup instructions", async ({ page }) => {
   await prepareWorld(page); await page.context().clearCookies(); await page.addInitScript(() => localStorage.clear());
   await page.setViewportSize({ width: 390, height: 844 }); await page.goto("/");
   await expect(page.getByRole("note", { name: "초기 설정 안내" })).toHaveCount(0);
@@ -962,7 +956,8 @@ test("first visit guidance lives inside menu; cookie banner does not cover infor
   await page.keyboard.press("Escape"); await expect(page.locator(".cookie-consent-banner")).toBeVisible();
   await page.locator(".world-index-toggle").click(); await expect(dialog(page)).toBeVisible(); await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "메뉴", exact: false }).first().click();
-  await expect(page.getByRole("note", { name: "초기 설정 안내" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "내 개미와 소리" })).toBeVisible();
+  await expect(page.getByRole("note", { name: "초기 설정 안내" })).toHaveCount(0);
 });
 
 test("hidden tab stops actual render and polling; resumes once visible", async ({ page }) => {
@@ -1002,21 +997,18 @@ test("measure actual render throughput during movement, detail and replay", asyn
   const path = testInfo.outputPath("world-render-performance.json"); await writeFile(path, JSON.stringify(results, null, 2)); await testInfo.attach("render-performance", { path, contentType: "application/json" });
 });
 
-test("mode switch moves between 개미인생 (the room) and 웹 (the classic page), keeping the feed scope", async ({ page }) => {
-  await prepareWorld(page); await page.unroute("**/api/feed?*"); await page.goto("/?channels=toss");
-  await page.locator(".world-topbar .mode-switch").getByRole("link", { name: "웹", exact: true }).click();
-  // The stored theme (the room shows none) comes back with the classic page.
-  await expect(page).toHaveURL(/\/classic\?channels=toss&theme=light$/);
-  await expect(page.locator(".world-root")).toHaveCount(0);
-  await expect(page.getByRole("heading", { name: "최근 글", level: 1 })).toBeVisible();
-  await expect(page.locator(".header .mode-switch a[aria-current=page]")).toHaveText("웹");
-  // Filters on the classic page stay on the classic page.
-  await page.locator(".feed-channel-buttons").getByRole("button", { name: "뽐뿌", exact: true }).click();
-  await expect(page).toHaveURL(/\/classic\?channels=toss%2Cppomppu/);
-  await page.locator(".header .mode-switch").getByRole("link", { name: "개미인생", exact: true }).click();
-  await expect(page).toHaveURL(/:3100\/\?channels=toss%2Cppomppu/);
+test("old bookmarks open the ant world with the same stock and sources", async ({ page, request }) => {
+  const old = "/classic?channels=toss&stock=S0&feed=1&theme=excel-light";
+  const redirect = await request.get(old, { maxRedirects: 0 });
+  expect(redirect.status()).toBe(308);
+  await prepareWorld(page);
+  await page.goto(old);
+  await expect(page).toHaveURL(/\/\?channels=toss&stock=S0&feed=1$/);
   await expect(page.locator(".world-root")).toBeVisible();
-  await expect(page.locator(".world-topbar .mode-switch a[aria-current=page]")).toHaveText("개미인생");
+  await expect(page.getByRole("navigation", { name: "화면 모드" })).toHaveCount(0);
+  await expect(dialog(page).locator(".feed-channel-buttons .filter-chip-active")).toHaveText("토스증권");
+  await dialog(page).locator(".feed-channel-buttons").getByRole("button", { name: "뽐뿌", exact: true }).click();
+  await expect(page).toHaveURL(/\/\?channels=toss%2Cppomppu&stock=S0&feed=1$/);
 });
 
 test("own chat line pops over the visitor ant, follows it and fades after a length-based time", async ({ page }) => {

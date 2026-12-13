@@ -3,7 +3,6 @@ import { getSourceGroupShortLabel } from "./feed-source-groups";
 import type { ScopeSummary } from "./feed-scope";
 import type { GoksorryRoomEntryPayload } from "./goksorry-room-types";
 import type { MarketIndicator } from "./overview-data";
-import { pickDisplayTitle } from "./clean-filter";
 import { stockPierrotArt } from "./stock-pierrot";
 import { SCENE_BOARDS } from "./world-scene-boards";
 import { communityStatus } from "./world-presentation";
@@ -123,7 +122,7 @@ export function wallPanelLoading(model: WallModel, id: WallPanelId): boolean {
 
 export function buildWallModel(input: {
   frame: WorldFrame; loaded: boolean; failed: boolean; status: string; scopeStatus?: string;
-  timezone: string; filtered: boolean; scopeLabel: string; cleanFilterEnabled: boolean; dark: boolean;
+  timezone: string; filtered: boolean; scopeLabel: string;
   feed: WallSource<{ rows: FeedRow[]; summary?: ScopeSummary }>;
   market: WallSource<{ market_indicators: MarketIndicator[] }>;
   room: WallSource<{ entries: GoksorryRoomEntryPayload[] }>;
@@ -136,7 +135,7 @@ export function buildWallModel(input: {
   const dataAt = scope ? scope.data_at : input.filtered ? null : input.frame.data_at;
   const time = clock(dataAt);
   const sampleLimited = sampleQuality(summary).limited || (!input.filtered && groupsSampleLimited(input.frame.communities));
-  const art = stockPierrotArt(summary, input.dark, sampleLimited);
+  const art = stockPierrotArt(summary, sampleLimited);
   return {
     summary, dataAt,
     model: {

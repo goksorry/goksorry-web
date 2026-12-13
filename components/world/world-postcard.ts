@@ -1,7 +1,6 @@
 import { groupsSampleLimited } from "@/lib/sample-quality";
 import { stockPierrotArt } from "@/lib/stock-pierrot";
 import { MOOD_COPY, percent, type WorldFrame } from "@/lib/world";
-import { PIERROT_DARK } from "./world-pierrot";
 
 export async function saveWorldPostcard(frame: WorldFrame, date: string, color: string): Promise<void> {
   await document.fonts.ready;
@@ -22,7 +21,7 @@ export async function saveWorldPostcard(frame: WorldFrame, date: string, color: 
     await sceneImage.decode(); ctx.drawImage(sceneImage, 0, 0, 1200, 620);
   } finally { world?.dispose(); }
   const limited = groupsSampleLimited(frame.communities);
-  const art = stockPierrotArt(frame.overall, PIERROT_DARK, limited);
+  const art = stockPierrotArt(frame.overall, limited);
   const portrait = new Image();
   portrait.src = art.src;
   await portrait.decode();

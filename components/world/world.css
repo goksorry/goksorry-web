@@ -1,11 +1,10 @@
 .world-page { --world-header-h:56px; --hud-nav-h:60px; position:fixed; inset:0; width:100%; height:100dvh; overflow:hidden; }
 /* Game shell: the header is fixed and the scene owns the rest of the viewport. No document scroll. */
-html:has(.world-page),body:has(.world-page),:root[data-theme-shell]:has(.world-page),:root[data-theme-shell]:has(.world-page) body { height:100%; min-height:0; overflow:hidden; overscroll-behavior:none; background:#0e171d; }
-/* The room has no theme: its root always carries the default dark one (WORLD_THEME_ID), retuned here to the scene's night teal
-   so dialogs, the menu and portaled popovers match the HUD. [data-theme] keeps this above :root[data-theme="dark"]. */
-:root[data-theme]:has(.world-page) { color-scheme:dark; --bg:#0e171d; --panel:#101b22; --panel-soft:#17232a; --panel-elevated:#1d2b32; --ink:#ece6d8; --ink-soft:#d4e0dc; --muted:#a2b1b9;
+:root:has(.world-page),:root:has(.world-page) body { height:100%; min-height:0; overflow:hidden; overscroll-behavior:none; background:#0e171d; }
+/* Keep portaled dialogs and menus on the same palette as the room. */
+:root:has(.world-page) { color-scheme:dark; --bg:#0e171d; --panel:#101b22; --panel-soft:#17232a; --panel-elevated:#1d2b32; --ink:#ece6d8; --ink-soft:#d4e0dc; --muted:#a2b1b9;
   --line:#34444b; --brand:#b5c3c9; --brand-strong:#d4e0dc; --header-bg:#101b22eb; --button-bg:#3c525b; --button-line:#4c6670; --button-ink:#f3f1ea; --chip-active-line:#cbd6d9; --chip-active-ink:#0e171d;
-  --modal-backdrop:#060d12a8; --modal-line:#a6b4b22e; --overview-card-inset:#ffffff05; --fab-bg:#17232af0; --theme-toggle-bg:var(--panel-elevated); }
+  --modal-backdrop:#060d12a8; --modal-line:#a6b4b22e; --overview-card-inset:#ffffff05; --fab-bg:#17232af0; }
 .world-page-body { display:flex; height:100%; min-height:0; }
 .world-page-body > .main { flex:1; min-width:0; padding:0; margin:0; width:100%; max-width:none; display:block; height:100%; min-height:0; }
 .world-page > .policy-change-banner { position:absolute; top:calc(var(--world-header-h) + 4px); left:8px; right:8px; z-index:70; }
@@ -71,7 +70,7 @@ html:has(.world-page),body:has(.world-page),:root[data-theme-shell]:has(.world-p
 .world-panel-heading h2 { margin:0; font-size:17px; color:var(--ink); }.world-panel-heading > button { width:44px; flex-shrink:0; background:var(--panel); color:var(--ink); border:1px solid var(--line); border-radius:4px; }
 .world-panel-body { padding:20px; flex:1; min-height:0; overflow:auto; overscroll-behavior:contain; }
 .world-panel-body .panel { margin-bottom:12px; }.world-panel-body h1 { font-size:22px; }.world-panel-body .sentiment-grid { grid-template-columns:1fr; }
-.world-panel-body .sentiment-columns { grid-template-columns:repeat(2,minmax(0,1fr)); }.world-panel-body .mobile-feed-fabs { display:none; }
+.world-panel-body .sentiment-columns { grid-template-columns:repeat(2,minmax(0,1fr)); }
 .world-panel-body .overview-market-row,.world-panel-body .overview-community-row { grid-template-columns:repeat(2,minmax(0,1fr)); }
 .world-panel-body .muted,.world-panel-body .world-note,.world-panel-body .sentiment-card-body { font-size:14px; line-height:1.7; }
 /* The detail dialog has no title: its tabs fill the heading row, 전체 보기 and ✕ at the right end. */
@@ -84,14 +83,13 @@ html:has(.world-page),body:has(.world-page),:root[data-theme-shell]:has(.world-p
 .world-reset-selection { margin-left:auto; padding:8px 14px; background:var(--panel-soft); color:var(--ink); border:1px solid var(--line); border-radius:4px; }.world-selected-summary { background:#14242c; color:#d4e0dc; padding:18px; margin-bottom:18px; }.world-selected-scope { margin:0 0 6px; font-size:13px; font-weight:700; color:#b5c8ce; }
 .world-note { font-size:14px; color:var(--muted); line-height:1.7; }
 .world-detail-communities { margin-top:8px; }
-.world-evidence-tabs { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin:0 0 18px; }.world-evidence-tabs [role=group] { display:flex; flex-wrap:wrap; gap:8px; }.world-evidence-tabs [role=group] b { font-weight:inherit; }.world-evidence-tabs .clean-filter-toggle-group { margin-left:auto; }
+.world-evidence-tabs { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin:0 0 18px; }.world-evidence-tabs [role=group] { display:flex; flex-wrap:wrap; gap:8px; }.world-evidence-tabs [role=group] b { font-weight:inherit; }
 /* Footnotes close a tab in small type so they never push the main content down. */
 .world-footnote { margin:28px 0 0; padding-top:12px; border-top:1px dashed var(--line); font-size:12px; line-height:1.6; color:var(--muted); }
 /* 시장 지수 and 곡소리 지수 are separate blocks in the index tab. */
 .world-panel-body .overview-market-block { margin-bottom:24px; }.world-panel-body .overview-panel { margin-bottom:24px; }
 .world-evidence-list { list-style:none; margin:0; padding:0; }.world-evidence-list li { display:grid; gap:10px; padding:18px 0; border-bottom:1px solid var(--line); }.world-evidence-list li > span,.world-evidence-list time { font-size:14px; color:var(--muted); }.world-evidence-list a { font-size:16px; line-height:1.6; color:var(--ink); }
 .world-panel-menu .header { position:static; margin:0 0 20px; width:100%; flex-wrap:wrap; }.world-panel-menu .header-main { flex-wrap:wrap; }.world-panel-menu .site-footer-grid { grid-template-columns:1fr; }
-.world-panel-menu .first-visit-header-hint { position:static; transform:none; margin:16px 0; max-width:100%; }.world-panel-menu .first-visit-header-hint-pointer { display:none; }
 .world-settings { padding:0 0 20px; border-bottom:1px solid var(--line); }.world-settings h3 { margin:0; }.world-settings p { font-size:14px; line-height:1.7; }
 .world-settings fieldset { border:0; padding:12px 0; margin:0; display:flex; gap:12px; }.world-settings fieldset button { width:44px; height:44px; border:3px solid var(--panel); border-radius:50%; box-shadow:0 0 0 1px var(--line); }.world-settings fieldset button[aria-pressed=true] { box-shadow:0 0 0 3px var(--ink); }
 .world-settings > button,.world-emotes button { background:var(--panel-soft); color:var(--ink); border:1px solid var(--line); padding:8px 16px; }.world-emotes { display:flex; gap:10px; margin:12px 0; }
@@ -111,7 +109,7 @@ body:has(.world-page .world-modal-backdrop) .cookie-consent-banner { visibility:
   .world-stock-list { grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }.world-stock-list button { padding:12px 9px; grid-template-columns:1fr; gap:7px; }.world-stock-list .world-rank { display:none; }.world-stock-list button > span:not(.world-rank),.world-stock-list button small { grid-column:1; font-size:14px; }.world-stock-list button strong { font-size:15px; }
   .world-camps { gap:9px; grid-template-columns:1fr 1fr; }.world-camps button[data-side=neutral] { order:1; grid-column:span 2; grid-template-columns:1fr 1fr; align-items:center; text-align:left; }.world-camps button[data-side=neutral] > span:last-child { grid-column:span 2; }.world-camps strong { font-size:28px; }
   .world-community-list { grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }.world-community-list button { padding:14px 10px; font-size:14px; }.world-community-list strong { font-size:16px; }
-  .world-modal-backdrop { padding:0; align-items:flex-end; }.world-panel { width:100%; max-height:calc(100dvh - 68px); height:calc(100dvh - 68px); border-radius:16px 16px 0 0; }.world-panel-heading { padding:12px 16px; }.world-panel-heading h2 { font-size:16px; }.world-panel-body { padding:16px 14px max(24px,env(safe-area-inset-bottom)); }.world-panel-heading[data-bar] { padding:8px 10px 8px 12px; }.world-detail-tabs button { padding:8px 14px; }.world-evidence-tabs,.world-evidence-tabs [role=group] { gap:6px; flex-wrap:nowrap; }.world-evidence-tabs [role=group] { flex:1; min-width:0; }.world-evidence-tabs [role=group] button { flex:1 1 0; min-width:0; padding:4px; display:flex; flex-direction:column; align-items:center; line-height:1.25; white-space:nowrap; }.world-evidence-tabs [role=group] button span { font-size:12px; opacity:.85; }.world-evidence-tabs .clean-filter-toggle-group { flex-shrink:0; }.world-panel-body .overview-market-row,.world-panel-body .overview-community-row { grid-template-columns:1fr; }
+  .world-modal-backdrop { padding:0; align-items:flex-end; }.world-panel { width:100%; max-height:calc(100dvh - 68px); height:calc(100dvh - 68px); border-radius:16px 16px 0 0; }.world-panel-heading { padding:12px 16px; }.world-panel-heading h2 { font-size:16px; }.world-panel-body { padding:16px 14px max(24px,env(safe-area-inset-bottom)); }.world-panel-heading[data-bar] { padding:8px 10px 8px 12px; }.world-detail-tabs button { padding:8px 14px; }.world-evidence-tabs,.world-evidence-tabs [role=group] { gap:6px; flex-wrap:nowrap; }.world-evidence-tabs [role=group] { flex:1; min-width:0; }.world-evidence-tabs [role=group] button { flex:1 1 0; min-width:0; padding:4px; display:flex; flex-direction:column; align-items:center; line-height:1.25; white-space:nowrap; }.world-evidence-tabs [role=group] button span { font-size:12px; opacity:.85; }.world-panel-body .overview-market-row,.world-panel-body .overview-community-row { grid-template-columns:1fr; }
 }
 @media(min-width:960px) and (max-width:1100px) { .world-stock-list { grid-template-columns:repeat(3,1fr); }.world-community-list { grid-template-columns:repeat(2,1fr); } }
 
@@ -241,13 +239,8 @@ body:has(.world-page .world-modal-backdrop) .world-page > .policy-change-banner 
 }
 @media(max-width:699px) { .world-live-badge { display:none; } }
 
-/* Mode switch inside the world header. */
-.world-topbar .mode-switch { display:flex; border:1px solid #4c5960; border-radius:3px; overflow:hidden; }
-.world-topbar .mode-switch a { display:flex; align-items:center; min-height:36px; padding:0 12px; color:#bac7c9; background:transparent; text-decoration:none; font-size:14px; white-space:nowrap; }
-.world-topbar .mode-switch a[aria-current=page] { background:#e0c69026; color:#f0dba8; box-shadow:inset 0 -2px #bda06e; }
-@media(max-width:959px) { .world-topbar .mode-switch a { min-height:44px; padding:0 6px; font-size:13px; } }
 /* Narrow phones: a slightly smaller logo and tighter shortcuts keep the account on the bar. */
-@media(max-width:379px) { .world-brand-logo { height:22px; }.world-topbar .world-brand-mark { width:18px; height:22px; }.world-hud-actions { gap:3px; }.world-hud-actions button { padding:6px 6px; }.world-topbar .mode-switch a { padding:0 5px; } }
+@media(max-width:379px) { .world-brand-logo { height:22px; }.world-topbar .world-brand-mark { width:18px; height:22px; }.world-hud-actions { gap:3px; }.world-hud-actions button { padding:6px 6px; } }
 
 /* Feed dialog: a removable chip for a ?stock= scope, then the four sources in one row. */
 .world-panel-body .feed-scope-controls { display:grid; gap:8px; }
@@ -255,8 +248,6 @@ body:has(.world-page .world-modal-backdrop) .world-page > .policy-change-banner 
 .world-panel-body .feed-source-grid .filter-chip { min-height:44px; min-width:0; padding:6px 4px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; border-radius:6px; }
 .world-feed-scope { justify-self:start; display:inline-flex; align-items:center; gap:8px; min-height:44px; max-width:100%; padding:6px 14px; background:var(--panel-soft); color:var(--ink); border:1px solid var(--line); border-radius:999px; font-size:14px; }
 .world-feed-scope span:first-child { color:var(--muted); }.world-feed-scope b { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-/* 예쁜말 sits at the right end of the 좌우/통합 row. */
-.feed-view-controls-end { margin-left:auto; display:flex; align-items:center; }
 .world-modal-backdrop { animation:world-backdrop-in .22s ease-out; }
 @keyframes world-backdrop-in { from { background:#040e1400; } }
 /* Loading skeleton (DOM twin of wall-skeleton.ts); the sweep matches the WebGL shimmer's period. */
@@ -390,7 +381,7 @@ body:has(.world-page .world-modal-backdrop) .world-page > .policy-change-banner 
 @keyframes world-snack-in { from { opacity:0; transform:translateY(8px); } }
 @media (prefers-reduced-motion: reduce) { .world-snackbar { animation:none; } }
 
-/* Chat beside the world (same sidebar/dock as classic mode). The dock floats above the scene nav and hides under dialogs. */
+/* Chat beside the world. The dock floats above the scene nav and hides under dialogs. */
 .world-page .chat-dock-shell { bottom:calc(var(--hud-nav-h) + 8px + env(safe-area-inset-bottom)); }
 /* The mobile chat FAB is fixed to the viewport (globals.css); in the room it rises above the bottom scene tabs. */
 .world-page .chat-dock-toggle { bottom:calc(var(--hud-nav-h) + 12px + env(safe-area-inset-bottom)) !important; }

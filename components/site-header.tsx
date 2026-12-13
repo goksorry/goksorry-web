@@ -2,12 +2,10 @@ import Image from "next/image";
 import Link from "next/link";
 import { HeaderAccount } from "@/components/auth-controls";
 import { HeaderNavExtras } from "@/components/header-nav-extras";
-import { ModeSwitch } from "@/components/mode-switch";
 import { SiteShareButton } from "@/components/site-share-button";
-import { ThemeToggle } from "@/components/theme-toggle";
 
-/** The ant room's menu copy passes `theme={false} account={false}`: the room has no theme and shows the account in its own top bar. */
-export function SiteHeader({ theme = true, account = true }: { theme?: boolean; account?: boolean }) {
+/** The room already shows the account in its top bar. */
+export function SiteHeader({ account = true }: { account?: boolean }) {
   return (
     <header className="header">
       <div className="header-main">
@@ -24,11 +22,6 @@ export function SiteHeader({ theme = true, account = true }: { theme?: boolean; 
           </Link>
           <HeaderNavExtras />
         </nav>
-        <ModeSwitch />
-      </div>
-      <div className="header-controls">
-        {theme && <ThemeToggle />}
-
       </div>
       <div className="header-profile">
         <SiteShareButton />

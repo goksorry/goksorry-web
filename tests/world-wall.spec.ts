@@ -42,35 +42,32 @@ test("portrait viewports zoom one section, and overview shows every panel", () =
   expect(overview.ppu).toBeLessThan(wallFit(390, 796, tall).ppu / 2);
 });
 
-test("wall model keeps scope fallback, clean filter and row caps", () => {
+test("wall model keeps scope fallback and displays community counts without titles", () => {
   const rows = worldRows(), frame = buildWorldFrame(rows);
-  const base = { frame, loaded: true, failed: false, status: "관측 중", timezone: "Asia/Seoul", filtered: false, scopeLabel: "", dark: false,
+  const base = { frame, loaded: true, failed: false, status: "관측 중", timezone: "Asia/Seoul", filtered: false, scopeLabel: "",
     market: { data: null, failed: false, loaded: false }, room: { data: null, failed: true, loaded: true } };
-  const clean = buildWallModel({ ...base, cleanFilterEnabled: true, feed: { data: { rows }, failed: false, loaded: true } });
+  const wall = buildWallModel({ ...base, feed: { data: { rows }, failed: false, loaded: true } });
   // Legacy feed payloads have no summary: the unfiltered world frame stays the source.
-  expect(clean.summary.total).toBe(frame.overall.total);
-  expect(clean.model.feed.items).toHaveLength(12);
-  expect(clean.model.feed.items.every((item) => !item.title.includes("시발"))).toBe(true);
-  expect(clean.model.market.state).toBe("loading"); expect(clean.model.room.state).toBe("failed");
-  expect(clean.model.pierrot.src).toMatch(/overview-regime-.*-light\.webp$/);
-  const raw = buildWallModel({ ...base, cleanFilterEnabled: false, dark: true, feed: { data: { rows }, failed: false, loaded: true } });
-  expect(raw.model.feed.items[0].title).toContain("시발");
-  expect(raw.model.pierrot.src).toMatch(/-dark\.webp$/);
+  expect(wall.summary.total).toBe(frame.overall.total);
+  expect(wall.model.feed.items.map(item => item.key)).toEqual(frame.communities.filter(c => c.total).map(c => c.id));
+  expect(wall.model.feed.items.every(item => /^희망 \d+ · 공포 \d+ · 중립 \d+$/.test(item.title))).toBe(true);
+  expect(wall.model.market.state).toBe("loading"); expect(wall.model.room.state).toBe("failed");
+  expect(wall.model.pierrot.src).toMatch(/overview-regime-.*-dark\.webp$/);
   // A filtered scope without a summary is empty, never the whole market.
-  const filtered = buildWallModel({ ...base, filtered: true, cleanFilterEnabled: true, feed: { data: null, failed: false, loaded: false } });
+  const filtered = buildWallModel({ ...base, filtered: true, feed: { data: null, failed: false, loaded: false } });
   expect(filtered.summary.total).toBe(0); expect(filtered.dataAt).toBeNull(); expect(filtered.model.feed.state).toBe("loading");
   // The index panel shows a skeleton until its own source arrives.
-  expect(clean.model.index.state).toBe("ready"); expect(filtered.model.index.state).toBe("loading");
-  const pending = buildWallModel({ ...base, loaded: false, cleanFilterEnabled: true, feed: { data: null, failed: false, loaded: false } }).model;
+  expect(wall.model.index.state).toBe("ready"); expect(filtered.model.index.state).toBe("loading");
+  const pending = buildWallModel({ ...base, frame: buildWorldFrame([]), loaded: false, feed: { data: null, failed: false, loaded: false } }).model;
   expect(pending.index.state).toBe("loading");
   // Skeletons: waiting panels and the portrait that follows the index; failures and ready panels never.
   expect(WALL_PANEL_IDS.filter((id) => wallPanelLoading(pending, id))).toEqual(["market", "pierrot", "index", "feed", "communities"]);
-  expect(WALL_PANEL_IDS.filter((id) => wallPanelLoading(clean.model, id))).toEqual(["market"]);
+  expect(WALL_PANEL_IDS.filter((id) => wallPanelLoading(wall.model, id))).toEqual(["market"]);
 });
 
 test("the community board (the former 재난방송) lists every community of the live frame with its index, split and state", () => {
   const rows = worldRows(), frame = buildWorldFrame(rows);
-  const base = { frame, loaded: true, failed: false, status: "관측 중", timezone: "Asia/Seoul", filtered: true, scopeLabel: "", dark: false, cleanFilterEnabled: true,
+  const base = { frame, loaded: true, failed: false, status: "관측 중", timezone: "Asia/Seoul", filtered: true, scopeLabel: "",
     market: { data: null, failed: false, loaded: false }, room: { data: null, failed: false, loaded: false }, feed: { data: null, failed: false, loaded: false } };
   const { communities } = buildWallModel(base).model;
   // Filtered feeds still compare every community: the board shows the frame, not the feed scope.
@@ -80,10 +77,10 @@ test("the community board (the former 재난방송) lists every community of the
   expect(first).toMatchObject({ id: source.id, index: source.index.toFixed(1), total: source.total, fear_ratio: source.fear_ratio, hope_ratio: source.hope_ratio, tone: "ok" });
   expect(first.status).toBe(`관심: ${source.top_stock}`);
   // A collection problem outranks the sample; an empty community has no index.
-  const troubled = { ...frame, communities: frame.communities.map((c, i) => i === 0 ? { ...c, collection_problem: true } : i === 1 ? { ...c, total: 0 } : c) };
+  const troubled = { ...frame, communities: frame.communities.map((c, i) => i === 0 ? { ...c, collection_problem: true } : i === 1 ? { ...c, total: 0, bullish: 0, bearish: 0, neutral: 0 } : c) };
   const [problem, empty] = buildWallModel({ ...base, frame: troubled }).model.communities.items;
   expect([problem.status, problem.tone]).toEqual(["수집 확인 필요", "problem"]);
-  expect([empty.index, empty.status, empty.tone]).toEqual(["—", "소표본 · 관찰 중", "thin"]);
+  expect([empty.index, empty.status, empty.tone]).toEqual(["—", "표본 부족 · 관찰 중", "thin"]);
   expect(buildWallModel({ ...base, loaded: false, failed: true }).model.communities.state).toBe("failed");
   // It shares the bottom row with the 곡소리 지수 and sits under the feed in the third section.
   expect([WALL_PANELS.communities.y, WALL_PANELS.communities.h, WALL_PANELS.communities.section]).toEqual([WALL_PANELS.index.y, WALL_PANELS.index.h, 2]);

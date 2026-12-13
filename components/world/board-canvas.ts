@@ -1,10 +1,10 @@
 import type { BoardBox } from "./board-layer";
 import { paintWallSkeleton, WALL_SKELETON_COLOR } from "./wall-skeleton";
 
-/** Fonts and direction colours taken from the page theme. */
+/** Fonts and direction colours taken from the page. */
 export type BoardPaintStyle = { family: string; up: string; down: string };
 
-/** Board palette (dark board face, whatever the page theme). */
+/** Board palette. */
 export const BOARD = { ink: "#ece6d8", dim: "#a9b7bd", gold: "#dfd2ad", line: "#34464d", hope: "#c3bf88", fear: "#de9d87", bg: "#101c22", neutral: "#6f8188" } as const;
 
 const segmenter = typeof Intl !== "undefined" && "Segmenter" in Intl ? new Intl.Segmenter("ko", { granularity: "grapheme" }) : null;

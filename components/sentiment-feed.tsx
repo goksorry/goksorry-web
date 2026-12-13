@@ -1,14 +1,11 @@
 "use client";
 
 import type { FeedPage } from "@/lib/feed-scope";
-import { MobileSentimentSwipeHint } from "@/components/mobile-sentiment-swipe-hint";
-import { useCleanFilter } from "@/components/clean-filter-provider";
 import { useFeedSelection } from "@/components/feed-selection-provider";
-import { resolveDisplayTitle } from "@/lib/clean-filter";
 import { filterRowsBySourceGroups, type FeedRow } from "@/lib/feed-data";
 import { SENTIMENT_DISPLAY } from "@/lib/sentiment-display";
 import { sentimentIntensityPercentPairFromScores, type SentimentIntensityTone } from "@/lib/sentiment-score";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState } from "react";
 
 type SymbolBadge = {
   name: string;
@@ -139,31 +136,6 @@ function SymbolBadgeList({ badges, ariaLabel }: { badges: SymbolBadge[]; ariaLab
   );
 }
 
-function SentimentTitleLink({
-  row,
-  showPrettyTitle
-}: {
-  row: FeedRow;
-  showPrettyTitle: boolean;
-}) {
-  const displayTitle = resolveDisplayTitle({
-    title: row.title,
-    cleanTitle: row.clean_title,
-    cleanFilterEnabled: showPrettyTitle
-  });
-
-  return (
-    <a
-      className={`sentiment-title${displayTitle.usedFallbackFilter ? " sentiment-title-fallback" : ""}`}
-      href={row.url}
-      target="_blank"
-      rel="noreferrer"
-    >
-      {displayTitle.text}
-    </a>
-  );
-}
-
 function FeedSkeletonRows({ tone }: { tone: "fear" | "hope" }) {
   return (
     <div className="feed-skeleton-list" aria-hidden="true">
@@ -190,19 +162,16 @@ export function SentimentFeed({
   errorMessage,
   timezone,
   loading = false,
-  summary, sentiment, onSentimentChange, compact = false, viewControlsEnd
+  summary, sentiment, onSentimentChange
 }: {
   rows: FeedRow[];
   errorMessage: string;
   timezone: string;
   loading?: boolean;
   summary?: FeedPage["summary"];
-  compact?: boolean;
-  viewControlsEnd?: ReactNode;
   sentiment: "all" | "bearish" | "bullish" | "neutral";
   onSentimentChange: (value: "all" | "bearish" | "bullish" | "neutral") => void;
 }) {
-  const cleanFilterEnabled = false;
   const [layout, setLayout] = useState<"split" | "unified">("split");
   const { activeGroupIds } = useFeedSelection();
   const filteredRows = filterRowsBySourceGroups(rows, activeGroupIds);
@@ -214,62 +183,8 @@ export function SentimentFeed({
   const hopeIntensityLabel = summary ? `희망 비율 ${summary.hope_ratio === null ? "—" : `${Math.round(summary.hope_ratio * 100)}%`}` : buildSentimentIntensityLabel(intensityPercentPair?.hope ?? null, "hope", loading);
   const fearSymbolBadges = buildSymbolBadges(fearRows);
   const hopeSymbolBadges = buildSymbolBadges(hopeRows);
-  const [supportsHoverReveal, setSupportsHoverReveal] = useState(false);
-  const [hoverRevealRowKey, setHoverRevealRowKey] = useState<string | null>(null);
-  const [mobileRevealRowKeys, setMobileRevealRowKeys] = useState<string[]>([]);
-
-  useEffect(() => {
-    if (typeof window === "undefined") {
-      return;
-    }
-
-    const mediaQuery = window.matchMedia("(hover: hover) and (pointer: fine)");
-    const syncSupportsHoverReveal = () => {
-      setSupportsHoverReveal(mediaQuery.matches);
-    };
-
-    syncSupportsHoverReveal();
-
-    if (typeof mediaQuery.addEventListener === "function") {
-      mediaQuery.addEventListener("change", syncSupportsHoverReveal);
-      return () => {
-        mediaQuery.removeEventListener("change", syncSupportsHoverReveal);
-      };
-    }
-
-    mediaQuery.addListener(syncSupportsHoverReveal);
-    return () => {
-      mediaQuery.removeListener(syncSupportsHoverReveal);
-    };
-  }, []);
-
-  useEffect(() => {
-    if (cleanFilterEnabled) {
-      return;
-    }
-
-    setHoverRevealRowKey(null);
-    setMobileRevealRowKeys([]);
-  }, [cleanFilterEnabled]);
-
-  const toggleMobileRevealRow = (postKey: string) => {
-    setMobileRevealRowKeys((current) => {
-      if (current.includes(postKey)) {
-        return current.filter((item) => item !== postKey);
-      }
-
-      return [...current, postKey];
-    });
-  };
 
   const renderRow = (row: FeedRow, tone: "fear" | "hope" | "neutral") => {
-    const isRowRevealActive = cleanFilterEnabled
-      ? supportsHoverReveal
-        ? hoverRevealRowKey === row.post_key
-        : mobileRevealRowKeys.includes(row.post_key)
-      : false;
-    const showPrettyTitle = cleanFilterEnabled && !isRowRevealActive;
-
     return (
       <article key={row.post_key} className={`sentiment-card sentiment-card-${tone}`} data-sentiment={tone}>
         <div className="sentiment-card-head">
@@ -279,59 +194,13 @@ export function SentimentFeed({
             {row.symbol_name ? <span className="tag tag-symbol sentiment-card-tag">{row.symbol_name}</span> : null}
           </div>
           <div className="sentiment-card-head-meta">
-            {cleanFilterEnabled ? (
-              <button
-                type="button"
-                className={`sentiment-clean-toggle${!supportsHoverReveal && isRowRevealActive ? " sentiment-clean-toggle-active" : ""}`}
-                aria-pressed={!supportsHoverReveal ? isRowRevealActive : undefined}
-                title={supportsHoverReveal ? "마우스를 올리면 원문 보기" : isRowRevealActive ? "이 글만 예쁜말 적용" : "이 글만 원문 보기"}
-                onMouseEnter={
-                  supportsHoverReveal
-                    ? () => {
-                        setHoverRevealRowKey(row.post_key);
-                      }
-                    : undefined
-                }
-                onMouseLeave={
-                  supportsHoverReveal
-                    ? () => {
-                        setHoverRevealRowKey((current) => (current === row.post_key ? null : current));
-                      }
-                    : undefined
-                }
-                onFocus={
-                  supportsHoverReveal
-                    ? () => {
-                        setHoverRevealRowKey(row.post_key);
-                      }
-                    : undefined
-                }
-                onBlur={
-                  supportsHoverReveal
-                    ? () => {
-                        setHoverRevealRowKey((current) => (current === row.post_key ? null : current));
-                      }
-                    : undefined
-                }
-                onClick={
-                  supportsHoverReveal
-                    ? undefined
-                    : () => {
-                        toggleMobileRevealRow(row.post_key);
-                      }
-                }
-              >
-                <span>필터</span>
-                <span>{supportsHoverReveal ? "해제" : isRowRevealActive ? "적용" : "해제"}</span>
-              </button>
-            ) : null}
             <time className="sentiment-time" dateTime={row.analyzed_at} title={toLocalTime(row.analyzed_at, timezone)}>
-              {compact ? new Intl.DateTimeFormat("ko-KR", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: timezone }).format(new Date(row.analyzed_at)) : toLocalTime(row.analyzed_at, timezone)}
+              {new Intl.DateTimeFormat("ko-KR", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: timezone }).format(new Date(row.analyzed_at))}
             </time>
           </div>
         </div>
         <div className="sentiment-card-body">
-          <SentimentTitleLink row={row} showPrettyTitle={showPrettyTitle} />
+          <a className="sentiment-title" href={row.url} target="_blank" rel="noreferrer">{row.title}</a>
         </div>
       </article>
     );
@@ -342,7 +211,6 @@ export function SentimentFeed({
       <div className="feed-view-controls" role="group" aria-label="피드 보기 방식">
         <button type="button" className="filter-chip" aria-pressed={layout === "split"} onClick={() => { setLayout("split"); onSentimentChange("all"); }}>좌우 보기</button>
         <button type="button" className="filter-chip" aria-pressed={layout === "unified"} onClick={() => setLayout("unified")}>통합 보기</button>
-        {viewControlsEnd && <div className="feed-view-controls-end">{viewControlsEnd}</div>}
       </div>
       <section className="panel feed-lanes-panel" data-feed-layout={layout}>
         {layout === "unified" ? <>
@@ -356,9 +224,7 @@ export function SentimentFeed({
         </> : <div className="sentiment-columns">
           <section
             id="fear-lane"
-            className={`sentiment-lane sentiment-lane-fear scroll-anchor${
-              cleanFilterEnabled ? " sentiment-lane-clean-glow" : ""
-            }`}
+            className="sentiment-lane sentiment-lane-fear scroll-anchor"
           >
             <div className="sentiment-lane-head">
               <h2>
@@ -380,9 +246,7 @@ export function SentimentFeed({
 
           <section
             id="hope-lane"
-            className={`sentiment-lane sentiment-lane-hope scroll-anchor${
-              cleanFilterEnabled ? " sentiment-lane-clean-glow" : ""
-            }`}
+            className="sentiment-lane sentiment-lane-hope scroll-anchor"
           >
             <div className="sentiment-lane-head">
               <h2>
@@ -402,20 +266,7 @@ export function SentimentFeed({
             {loading ? <FeedSkeletonRows tone="hope" /> : null}
           </section>
         </div>}
-        {layout === "split" && <MobileSentimentSwipeHint />}
       </section>
-
-      {layout === "split" && <nav className="mobile-feed-fabs" aria-label="피드 빠른 이동">
-        <a className="mobile-feed-fab mobile-feed-fab-top" href="#page-top">
-          ↑
-        </a>
-        <a className="mobile-feed-fab mobile-feed-fab-fear" href="#fear-lane">
-          공포
-        </a>
-        <a className="mobile-feed-fab mobile-feed-fab-hope" href="#hope-lane">
-          희망
-        </a>
-      </nav>}
     </>
   );
 }

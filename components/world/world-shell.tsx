@@ -7,15 +7,11 @@ import Image from "next/image";
 import { HeaderAccount } from "@/components/auth-controls";
 import { HomeFeedShell } from "@/components/home-feed-shell";
 import { useMediaQuery } from "@/components/use-media-query";
-import { FirstVisitHeaderHint } from "@/components/first-visit-header-hint";
 import { useCookieConsent } from "@/components/cookie-consent-provider";
-import { readClientLocalStorageValue, writeClientLocalStorageValue } from "@/lib/browser-persistence";
+import { readClientCookieValue, readClientLocalStorageValue, writeClientCookieValue, writeClientLocalStorageValue } from "@/lib/browser-persistence";
 import { CLIENT_PERSISTENCE_DEFINITIONS as STORAGE } from "@/lib/persistence-registry";
-import { useCleanFilter } from "@/components/clean-filter-provider";
-import { useTheme } from "@/components/theme-provider";
 import { CHANGE_COLOR_LABELS, renderChangeColorLabel } from "@/components/change-color-label";
-import { CHANGE_COLOR_MODES } from "@/lib/change-color-mode";
-import { ModeSwitch } from "@/components/mode-switch";
+import { CHANGE_COLOR_MODES, DEFAULT_CHANGE_COLOR_MODE, applyChangeColorMode, normalizeChangeColorMode, type ChangeColorMode } from "@/lib/change-color-mode";
 import type { FeedPage, ScopeSummary } from "@/lib/feed-scope";
 import type { FeedRow } from "@/lib/feed-data";
 import type { GoksorryRoomPayload } from "@/lib/goksorry-room-types";
@@ -25,7 +21,6 @@ import { buildWallModel, WALL_PANELS, type WallPanelId, type WallSection, type W
 import { buildWorldFrame, MERGED_SCENES, percent, worldDate, worldDayBounds, worldSceneOf, type WorldFrame, type WorldScene } from "@/lib/world";
 import { communityStatus, frameStatus, SIDE_ORDER, WORLD_COLORS } from "@/lib/world-presentation";
 import { WorldPanel, type PanelOrigin, type PanelSide } from "./world-panel";
-import { PIERROT_DARK } from "./world-pierrot";
 import { usePolled } from "./use-wall-data";
 import { WorldEvidence } from "./world-evidence";
 import { WorldWallDom, SummaryNumbers } from "./world-screens";
@@ -64,7 +59,7 @@ const HUD_BOTTOM = 60;
 const FEED_DIALOG_LIMIT = 40;
 
 /** `chatEnabled`: the chat hub is deployed, so the plaza can share the visitor's ant through it. */
-/** `menuHeader` tops the menu dialog (the site header without account and theme); `menu` follows the settings (the footer). */
+/** `menuHeader` tops the menu dialog (the site header without account); `menu` follows the settings (the footer). */
 type ShellProps = { timezone: string; selectedGroupIds: SourceGroupId[]; menuHeader: ReactNode; menu: ReactNode; chatEnabled?: boolean };
 /** The world page; errors anywhere inside surface as snacks (world-snackbar.tsx). */
 export function WorldShell(props: ShellProps) {
@@ -88,9 +83,19 @@ function WorldShellView({ timezone, selectedGroupIds, menuHeader, menu, chatEnab
   const tallCourt = useMediaQuery("(max-aspect-ratio:49/100) and (min-height:758px)");
   const hudBottom = scene === "theater" ? theaterHudHeight : scene === "battle" ? (tallCourt ? 209 : 147) : HUD_BOTTOM;
   const view = useMemo<WallView>(() => ({ layout, section, overview, hudBottom }), [layout, section, overview, hudBottom]);
-  const cleanFilterEnabled = false;
-  // Boards repaint when the change colours do; the font and Pierrot art are fixed (the room has no theme).
-  const { changeColorMode, selectChangeColorMode } = useTheme();
+  const [changeColorMode, setChangeColorMode] = useState<ChangeColorMode>(DEFAULT_CHANGE_COLOR_MODE);
+  useEffect(() => {
+    const mode = normalizeChangeColorMode(readClientCookieValue(STORAGE.changeColorModeCookie))
+      ?? normalizeChangeColorMode(readClientLocalStorageValue(STORAGE.changeColorMode)) ?? DEFAULT_CHANGE_COLOR_MODE;
+    applyChangeColorMode(mode);
+    setChangeColorMode(mode);
+  }, []);
+  const selectChangeColorMode = (mode: ChangeColorMode) => {
+    applyChangeColorMode(mode);
+    setChangeColorMode(mode);
+    writeClientCookieValue(STORAGE.changeColorModeCookie, mode);
+    writeClientLocalStorageValue(STORAGE.changeColorMode, mode);
+  };
   const reduced = useMediaQuery("(prefers-reduced-motion: reduce)") !== false;
   const { bannerVisible } = useCookieConsent();
   const [frame, setFrame] = useState<WorldFrame>(EMPTY), [replayFrame, setReplayFrame] = useState<WorldFrame | null>(null), [replayCorrected, setReplayCorrected] = useState(false), [replayPending, setReplayPending] = useState(true);
@@ -210,15 +215,15 @@ function WorldShellView({ timezone, selectedGroupIds, menuHeader, menu, chatEnab
   const stockOptions = feedWall.data?.stocks ?? frame.stocks;
   const stockName = stockOptions.find((s) => s.symbol === stock)?.name ?? stock;
   const wall = useMemo(() => buildWallModel({
-    frame, loaded, failed: !!error, status, scopeStatus, timezone, filtered, cleanFilterEnabled, dark: PIERROT_DARK,
+    frame, loaded, failed: !!error, status, scopeStatus, timezone, filtered,
     scopeLabel: stock ? stockName : filtered ? "선택 출처" : "",
     feed: feedWall, market: marketWall, room: roomWall
-  }).model, [frame, loaded, error, status, scopeStatus, timezone, filtered, cleanFilterEnabled, stock, stockName, feedWall, marketWall, roomWall]);
+  }).model, [frame, loaded, error, status, scopeStatus, timezone, filtered, stock, stockName, feedWall, marketWall, roomWall]);
   const liveTime = liveFrame.data_at ? `${new Date(liveFrame.data_at).toLocaleTimeString("ko-KR", { timeZone: "Asia/Seoul", hour: "2-digit", minute: "2-digit", hour12: false })} KST` : "";
   const statusLine = liveTime ? `${status} · ${liveTime}` : status;
   const sceneBoard = useMemo(() => plaza ? null : buildSceneBoard({
     scene: scene as BoardScene, frame: shown, loaded, failed: !!error, stock: item, summary: activeSummary, fresh: reinforcement, date, replay: replayFrame, corrected: replayCorrected, pending: replayPending, timeline,
-    status: statusLine, art: stockPierrotArt(activeSummary, PIERROT_DARK)
+    status: statusLine, art: stockPierrotArt(activeSummary)
   }), [plaza, scene, shown, loaded, error, item, activeSummary, reinforcement, date, replayFrame, replayCorrected, replayPending, timeline, statusLine]);
   const board = useMemo<BoardSource>(() => plaza ? { kind: "plaza", model: wall } : sceneBoard && { kind: "scene", model: sceneBoard }, [plaza, wall, sceneBoard]);
   const openScene = (from: PanelOrigin) => {
@@ -234,7 +239,7 @@ function WorldShellView({ timezone, selectedGroupIds, menuHeader, menu, chatEnab
     <div className="world-content" aria-hidden={!!tab || menuOpen || sceneOpen ? true : undefined} ref={node => { if (node) node.inert = !!tab || menuOpen || sceneOpen; }}>
     <header className="world-topbar"><a href="/" className="world-brand"><span className="world-brand-mark" aria-hidden="true" /><Image className="world-brand-logo" src="/goksorry_logo.png" alt="곡소리닷컴" width={113} height={50} priority /></a>
       {liveBadge}
-      <div className="world-hud-actions"><button className="world-index-toggle" onClick={(event) => open("index", fromButton(event))}>지수</button><button className="world-feed-toggle" onClick={(event) => open("feed", fromButton(event))}>출처</button><ModeSwitch /><button className="world-menu-button" aria-label="메뉴" aria-expanded={menuOpen} onClick={() => { setTab(null); setMenuOpen(true); }}><span className="world-menu-label">메뉴</span><span aria-hidden="true">☰</span></button></div>
+      <div className="world-hud-actions"><button className="world-index-toggle" onClick={(event) => open("index", fromButton(event))}>지수</button><button className="world-feed-toggle" onClick={(event) => open("feed", fromButton(event))}>출처</button><button className="world-menu-button" aria-label="메뉴" aria-expanded={menuOpen} onClick={() => { setTab(null); setMenuOpen(true); }}><span className="world-menu-label">메뉴</span><span aria-hidden="true">☰</span></button></div>
       <div className="world-account"><HeaderAccount /></div>
     </header>
     <div className="world-scene-stage" aria-busy={!loaded && !error} onClickCapture={(event) => {
@@ -267,7 +272,7 @@ function WorldShellView({ timezone, selectedGroupIds, menuHeader, menu, chatEnab
       </div>
       <div id="world-tabpanel-feed" role="tabpanel" aria-labelledby="world-tab-feed" hidden={tab !== "feed"}>
         {currentSelection ? <WorldEvidence key={`${currentSelection.title}-${currentSelection.side ?? "all"}-${currentSelection.recordedAt ?? ""}`} selection={currentSelection} selectedGroupIds={selectedGroupIds} />
-          : <HomeFeedShell timezone={timezone} selectedGroupIds={selectedGroupIds} windowHours={6} initialLimit={FEED_DIALOG_LIMIT} embedded scope={stock ? { symbol: stock } : undefined}
+          : <HomeFeedShell timezone={timezone} selectedGroupIds={selectedGroupIds} windowHours={6} initialLimit={FEED_DIALOG_LIMIT} scope={stock ? { symbol: stock } : undefined}
             scopeControl={stock ? <button type="button" className="world-feed-scope" aria-label={`${stockName} 종목 범위 해제`} onClick={() => selectStock("")}><span>종목</span><b>{stockName}</b><span aria-hidden="true">✕</span></button> : undefined} />}
       </div>
       {!currentSelection && <div id="world-tabpanel-room" role="tabpanel" aria-labelledby="world-tab-room" hidden={tab !== "room"}>{tab === "room" && <GoksorryRoom />}</div>}

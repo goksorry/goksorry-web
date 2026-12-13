@@ -1,12 +1,8 @@
 "use client";
-import { CommunitySourceLinks } from "@/components/community-source-links";
 import { groupsSampleLimited, sampleQuality, SAMPLE_DISPLAY_NOTE } from "@/lib/sample-quality";
 
 import { startTransition, useEffect, useRef, useState, type CSSProperties } from "react";
-import Link from "next/link";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useCleanFilter } from "@/components/clean-filter-provider";
-import { resolveDisplayTitle } from "@/lib/clean-filter";
+import { useRouter, useSearchParams } from "next/navigation";
 import { getMarketColorContextForIndicator } from "@/lib/change-color-mode";
 import type { CommunityIndicatorsPayload, OverviewPayload } from "@/lib/overview-data";
 import type { SourceGroupSummary } from "@/lib/feed-data";
@@ -18,7 +14,7 @@ import {
   type SourceGroupId
 } from "@/lib/feed-source-groups";
 import { MARKET_SOURCE_COPY } from "@/lib/market-copy";
-import { SENTIMENT_BAND_DISPLAY, SENTIMENT_DISPLAY, TONE_EMOJI } from "@/lib/sentiment-display";
+import { SENTIMENT_BAND_DISPLAY, TONE_EMOJI } from "@/lib/sentiment-display";
 import {
   GOKSORRY_INDEX_BANDS,
   GOKSORRY_INDEX_FORMULA_TEXT,
@@ -60,8 +56,7 @@ type MarketOverviewProps = {
 };
 
 type OverviewArtStyle = CSSProperties & {
-  "--overview-art-light": string;
-  "--overview-art-dark": string;
+  "--overview-art": string;
 };
 
 type OverviewPanelStyle = OverviewArtStyle & {
@@ -83,8 +78,7 @@ const OVERVIEW_REGIME_ART_SLUG: Record<SentimentBand, string> = {
 const buildOverviewArtStyle = (band: SentimentBand): OverviewArtStyle => {
   const slug = OVERVIEW_REGIME_ART_SLUG[band];
   return {
-    "--overview-art-light": `url("/images/overview-regimes/overview-regime-${slug}-light.webp")`,
-    "--overview-art-dark": `url("/images/overview-regimes/overview-regime-${slug}-dark.webp")`
+    "--overview-art": `url("/images/overview-regimes/overview-regime-${slug}-dark.webp")`
   };
 };
 
@@ -117,26 +111,17 @@ const hasMissingMarketIndicator = (indicator: Pick<OverviewPayload["market_indic
   return indicator.value_text === "--" || indicator.delta_text === "데이터 없음";
 };
 
-const isHomePath = (pathname: string): boolean => pathname === "/" || pathname === "/classic";
-const buildHomeUrl = (pathname: string, searchParams: URLSearchParams): string => {
-  const query = searchParams.toString();
-  return query ? `${pathname}?${query}` : pathname;
-};
-
 export function MarketOverview({
   marketOverview,
   initialCommunityIndicators,
   initialSelectedGroupIds
 }: MarketOverviewProps) {
-  const pathname = usePathname();
   const router = useRouter();
   const searchParams = useSearchParams();
   const searchKey = searchParams.toString();
-  const cleanFilterEnabled = false;
   const [marketPayload, setMarketPayload] = useState(marketOverview);
   const [payload, setPayload] = useState<CommunityIndicatorsPayload | null>(initialCommunityIndicators);
   const [error, setError] = useState("");
-  const [activeGroupId, setActiveGroupId] = useState<SourceGroupId | null>(null);
   const [optimisticGroupIds, setOptimisticGroupIds] = useState<SourceGroupId[] | null>(null);
   const [pageVisible, setPageVisible] = useState(true);
   const lastFetchAt = useRef(0);
@@ -221,33 +206,8 @@ export function MarketOverview({
   }, [error, marketPayload.market_indicators, payload?.generated_at, pageVisible]);
 
   useEffect(() => {
-    setActiveGroupId(null);
-  }, [pathname]);
-
-  useEffect(() => {
     setOptimisticGroupIds(null);
-  }, [pathname, searchKey]);
-
-  useEffect(() => {
-    if (!activeGroupId) {
-      return;
-    }
-
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        setActiveGroupId(null);
-      }
-    };
-
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    window.addEventListener("keydown", onKeyDown);
-
-    return () => {
-      document.body.style.overflow = prevOverflow;
-      window.removeEventListener("keydown", onKeyDown);
-    };
-  }, [activeGroupId]);
+  }, [searchKey]);
 
   const selectedGroupIdsFromUrl = (() => {
     const channels = searchParams.get("channels") ?? "";
@@ -264,7 +224,7 @@ export function MarketOverview({
     return initialSelectedGroupIds;
   })();
   const effectiveSelectedGroupIds = optimisticGroupIds ?? selectedGroupIdsFromUrl;
-  const selectedFeedGroupId = isHomePath(pathname) && effectiveSelectedGroupIds.length === 1 ? effectiveSelectedGroupIds[0] : null;
+  const selectedFeedGroupId = effectiveSelectedGroupIds.length === 1 ? effectiveSelectedGroupIds[0] : null;
 
   const onCommunityIndicatorClick = (groupId: SourceGroupId) => {
     const group = communityGroups.find((item) => item.id === groupId);
@@ -272,40 +232,26 @@ export function MarketOverview({
       return;
     }
 
-    if (isHomePath(pathname)) {
-      const nextParams = new URLSearchParams(searchParams.toString());
-      nextParams.delete("channel");
-      nextParams.delete("source");
+    const nextParams = new URLSearchParams(searchParams.toString());
+    nextParams.delete("channel");
+    nextParams.delete("source");
 
-      if (selectedFeedGroupId === groupId) {
-        nextParams.delete("channels");
-        setOptimisticGroupIds([...SOURCE_GROUP_IDS]);
-      } else {
-        nextParams.set("channels", groupId);
-        setOptimisticGroupIds([groupId]);
-      }
-
-      startTransition(() => {
-        router.replace(buildHomeUrl(pathname, nextParams), { scroll: false });
-      });
-      return;
+    if (selectedFeedGroupId === groupId) {
+      nextParams.delete("channels");
+      setOptimisticGroupIds([...SOURCE_GROUP_IDS]);
+    } else {
+      nextParams.set("channels", groupId);
+      setOptimisticGroupIds([groupId]);
     }
 
-    if (pathname.startsWith("/community")) {
-      setActiveGroupId(groupId);
-      return;
-    }
-
-    setOptimisticGroupIds([groupId]);
+    const query = nextParams.toString();
     startTransition(() => {
-      router.push(`/?channels=${groupId}`);
+      router.replace(query ? `/?${query}` : "/", { scroll: false });
     });
   };
 
-  const activeGroup = payload?.community_indicators.find((group) => group.id === activeGroupId && !group.collection_disabled) ?? null;
   const communityGroups = payload?.community_indicators ?? EMPTY_COMMUNITY_GROUPS;
   const communityLoading = payload === null && !error;
-  const actionableActiveRows = activeGroup?.rows.filter((row) => row.label !== "neutral") ?? [];
   const overallCommunityScore = payload?.overall_sentiment_score ?? 5;
   const overallGoksorryIndex = payload?.overall_goksorry_index ?? goksorryIndexFromScore(overallCommunityScore);
   const overallSampleLimited = groupsSampleLimited(communityGroups);
@@ -456,26 +402,6 @@ export function MarketOverview({
           </div>
         </section>
       </section>
-
-      {activeGroup ? (
-        <div className="overview-modal-backdrop" role="presentation" onClick={() => setActiveGroupId(null)}>
-          <div className="overview-modal" role="dialog" aria-modal="true" onClick={(event) => event.stopPropagation()}>
-            <div className="overview-modal-head">
-              <div>
-                <p className="overview-kicker">커뮤니티 분위기</p>
-                <h3>{activeGroup.label}</h3>
-              </div>
-              <button type="button" className="btn btn-secondary" onClick={() => setActiveGroupId(null)}>
-                닫기
-              </button>
-            </div>
-
-            <p>희망 {activeGroup.bullish}건 · 공포 {activeGroup.bearish}건 · 중립 {activeGroup.neutral}건</p>
-            <div className="overview-modal-list">{actionableActiveRows.map(row => <article key={row.post_key} className="overview-modal-item"><a href={row.url} target="_blank" rel="noreferrer">{row.title} ↗</a></article>)}</div>
-            <CommunitySourceLinks groups={[activeGroup.id]} />
-          </div>
-        </div>
-      ) : null}
     </>
   );
 }

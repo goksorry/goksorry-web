@@ -7,7 +7,7 @@ import { THEATER_ACTORS } from "../lib/world-theater-cast";
 import { LINE_SECONDS, theaterProgram } from "../lib/world-theater-show";
 import { THEATER_SECONDS, theaterSlotIndex, CAST_FADE_SECONDS, castFade, correctReplay, interpolateFrame, theaterEvidenceQuery, theaterTimeline, traceLines } from "../lib/world-theater";
 
-const art = { src: "/images/overview-regimes/overview-regime-neutral-light.webp", label: "중립" };
+const art = { src: "/images/overview-regimes/overview-regime-neutral-dark.webp", label: "중립" };
 
 test("scene boards fit a portrait phone's wall and stay clear of the sign and lamps", () => {
   for (const boards of Object.values(SCENE_BOARDS)) for (const r of Object.values(boards)) {

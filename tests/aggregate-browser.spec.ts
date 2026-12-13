@@ -1,18 +1,20 @@
 import { expect, test } from "@playwright/test";
-test("classic shows indices and board links with limited title links and no pretty-title filter", async ({ page, request }) => {
+test("the world shows indices and board links with limited title links and no pretty-title filter", async ({ page, request }) => {
   const data = await (await request.get("/api/internal/overview")).json();
   expect(data.community_indicators).toHaveLength(4);
   expect(data.community_indicators.every((g: { mentions: number; rows: unknown[] }) => g.mentions === 4 && g.rows.length > 0)).toBe(true);
   const feed = await (await request.get("/api/feed")).json();
   expect(feed.rows.length).toBeGreaterThan(0); expect(feed.summary.total).toBe(24);
-  await page.goto("/classic");
+  await page.goto("/");
+  await page.getByRole("button", { name: "지수", exact: true }).click();
   await expect(page.getByRole("heading", { name: "곡소리 지수", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: /예쁜말|이쁜말/ })).toHaveCount(0);
-  await expect(page.getByRole("region", { name: "출처 게시판" })).toBeVisible();
   await expect(page.locator(".overview-overall-value")).toHaveText("—/10");
   await expect(page.locator(".overview-score-badge").filter({ hasText: "표본 부족" })).toHaveCount(4);
   await expect(page.locator(".overview-card-community").first()).toContainText("분석 6건 · 희망·공포 4건");
-  await expect(page.locator("body")).toContainText("테스트 수집 제목");
+  await page.getByRole("tab", { name: "출처", exact: true }).click();
+  await expect(page.getByRole("region", { name: "출처 게시판" })).toBeVisible();
+  await expect(page.getByRole("dialog")).toContainText("테스트 수집 제목");
 });
 test("ingest rejects bodies and unapproved hosts behind authentication and aggregate registration strips arbitrary text", async ({ request }) => {
   expect((await request.post("/api/ingest", { data: { items: [] } })).status()).toBe(401);

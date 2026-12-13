@@ -1,9 +1,6 @@
 import { expect, test } from "@playwright/test";
 
 const COOKIE_CONSENT_COOKIE = "goksorry-cookie-consent";
-const CLEAN_FILTER_COOKIE = "goksorry-clean-filter";
-const THEME_COOKIE = "goksorry-theme-mode";
-const THEME_STORAGE_KEY = "goksorry-theme";
 
 test.describe("header auth state", () => {
   test("hydrates login state from the client session endpoint", async ({ page }) => {
@@ -15,26 +12,8 @@ test.describe("header auth state", () => {
         value: "v1:essential",
         domain: "127.0.0.1",
         path: "/"
-      },
-      {
-        name: CLEAN_FILTER_COOKIE,
-        value: "on",
-        domain: "127.0.0.1",
-        path: "/"
-      },
-      {
-        name: THEME_COOKIE,
-        value: "light",
-        domain: "127.0.0.1",
-        path: "/"
       }
     ]);
-    await page.addInitScript(
-      ([storageKey, theme]) => {
-        window.localStorage.setItem(storageKey, theme);
-      },
-      [THEME_STORAGE_KEY, "light"]
-    );
     await page.route("**/api/auth/session", async (route) => {
       sessionRequestCount += 1;
       await route.fulfill({
@@ -54,10 +33,17 @@ test.describe("header auth state", () => {
     });
 
     await page.goto("/");
-    await page.locator(".world-menu-button").click();
+    await expect(page.locator(".world-topbar")).toBeVisible();
+    await expect.poll(async () => {
+      // NextAuth broadcasts a storage event when a second tab signs in.
+      await page.evaluate(() => window.dispatchEvent(new StorageEvent("storage", {
+        key: "nextauth.message",
+        newValue: JSON.stringify({ event: "session", data: { trigger: "getSession" } })
+      })));
+      return sessionRequestCount;
+    }).toBeGreaterThan(0);
 
     await expect(page.getByRole("link", { name: "내 프로필" })).toBeVisible();
     await expect(page.locator(".header-profile-name")).toHaveText("테스터");
-    expect(sessionRequestCount).toBeGreaterThan(0);
   });
 });

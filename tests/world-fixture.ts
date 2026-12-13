@@ -25,10 +25,8 @@ export async function prepareWorld(page: Page) {
   const overall = buildOverallFromSourceGroupSummaries(groups);
   await page.context().addCookies([
     { name: "goksorry-cookie-consent", value: "v1:essential", domain: "127.0.0.1", path: "/" },
-    { name: "goksorry-clean-filter", value: "on", domain: "127.0.0.1", path: "/" }
   ]);
   await page.addInitScript(() => {
-    localStorage.setItem("goksorry-theme", "light");
     localStorage.setItem("goksorry-change-color-mode", "hybrid");
   });
   await page.route("**/api/auth/session", (route) => route.fulfill({ json: {} }));
