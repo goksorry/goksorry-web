@@ -15,7 +15,7 @@ import { theaterAction, theaterReaction } from "@/lib/world-theater-action";
 import type { TheaterLine } from "@/lib/world-theater-show";
 import { createTheaterLights } from "./theater-lights";
 import { castFade } from "@/lib/world-theater";
-import { createTheaterAudience, theaterLead, THEATER_ACTORS, THEATER_AUDIENCE, THEATER_CARPET, THEATER_CHAIR, THEATER_DOOR, THEATER_SEATS, THEATER_STAGE } from "@/lib/world-theater-cast";
+import { createTheaterAudience, seatApproach, theaterLead, THEATER_ACTORS, THEATER_AUDIENCE, THEATER_CARPET, THEATER_CHAIR, THEATER_DOOR, THEATER_SEATS, THEATER_STAGE } from "@/lib/world-theater-cast";
 import { ballAt, ballRest, cheerWave, type Team } from "@/lib/world-battle-rally";
 import { buildCourt, createCourtEffects } from "./battle-court";
 import { PRESSURE_Z } from "@/lib/world-battle-court";
@@ -76,6 +76,7 @@ export type WorldRenderer = {
   cheer: (team: Team) => void;
   move: (x: number, z: number) => void;
   click: (x: number, y: number) => void;
+  toggleSeat: (index: number) => void;
   /** Other viewers in this plaza room; their ants walk in, follow the points they share and walk off when they go. */
   setPeers: (peers: PlazaPeer[]) => void;
   /** A peer chatted: its ant looks at its phone for `seconds`. */
@@ -93,6 +94,8 @@ const MAX_ANTS = 64;
 
 export async function createWorldRenderer(canvas: HTMLCanvasElement, initial: RenderState, events: {
   panels?: (rects: Record<string, WallRect> | null) => void;
+  chairs?: (rects: WallRect[]) => void;
+  seatTarget?: (index: number | null) => void;
   avatar?: (x: number, y: number, position: Point) => void;
   step?: () => void;
   hit?: (smash: boolean) => void;
@@ -344,7 +347,7 @@ export async function createWorldRenderer(canvas: HTMLCanvasElement, initial: Re
       const chair = THEATER_CHAIR;
       for (const { x, z } of THEATER_SEATS) {
         box(x, chair.seatY / 2, z, chair.width, chair.seatY, chair.depth, woodMat);
-        box(x, .3 + chair.backHeight / 2, z + chair.backZ, chair.width, chair.backHeight, chair.backDepth, velvet);
+        box(x, chair.backBottom + chair.backHeight / 2, z + chair.backZ, chair.width, chair.backHeight, chair.backDepth, velvet);
         box(x, 1.06, z + chair.backZ, chair.width, .05, .18, brass);
         box(x, .7, z + chair.backZ + .078, .98, .51, .02, hem);
         box(x, .7, z + chair.backZ + .1, .105, .105, .03, brass).rotation.z = Math.PI / 4;
@@ -429,6 +432,7 @@ if (vAntFade < .999) { ivec2 cell = ivec2(mod(gl_FragCoord.xy, 4.)); if ((ANT_BA
     return frame;
   };
   const seatedFrame: AntFrame = { rect: FRAMES["neutral.sit.b"]!, mirror: false, posed: true, key: "neutral.sit.b" };
+  const seatedY = (scale: number) => THEATER_CHAIR.seatY - seatedFrame.rect[3] * scale / WALL_COS * .066;
   const theaterSize = THEATER_ACTORS.length + THEATER_AUDIENCE.length;
   let audience = createTheaterAudience(), lead = 0, actingFor: string | null = null, actingTime = 0;
   const actorStance = THEATER_ACTORS.map((actor) => theaterAction(actor, 0, undefined, 0, "still", {}));
@@ -458,6 +462,14 @@ if (vAntFade < .999) { ivec2 cell = ivec2(mod(gl_FragCoord.xy, 4.)); if ((ANT_BA
   // The speed scales with the sprite too, so every pose lasts VISITOR_STEP / 2 / VISITOR_SPEED = 108 ms at any size: two
   // rendered frames at 19 fps, three at 30. A faster ant would need shorter poses, which a slow device skips ("legs do not move").
   const VISITOR_SCALE = 1.12 * 1.45 / 235, VISITOR_FEET = 75.6, VISITOR_STEP = VISITOR_FEET * VISITOR_SCALE, VISITOR_SPEED = 2.4;
+  // Keep the walk origin in the aisle. The chair itself is an obstacle, even while the visitor sits on it.
+  let seatTarget: number | null = null;
+  const seatedAt = () => seatTarget !== null && !path.length ? THEATER_SEATS[seatTarget] : null;
+  function selectSeat(index: number | null) {
+    if (seatTarget === index) return;
+    seatTarget = index;
+    events.seatTarget?.(index);
+  }
   // Sprites are sized for a frame that shows the whole wall. A phone's portrait frame shows a third of that width at the
   // same pixels per unit, so the same ants would fill the screen: below ANT_VIEW world units of visible width they
   // shrink in proportion, down to ANT_SMALL. It follows the eased lens, so zooming in and out resizes smoothly.
@@ -523,7 +535,11 @@ if (vAntFade < .999) { ivec2 cell = ivec2(mod(gl_FragCoord.xy, 4.)); if ((ANT_BA
       ...antMetric(i, point.x, point.z, state, dir, baseY),
       role: i < THEATER_ACTORS.length ? "actor" : "spectator", side: THEATER_ACTORS[i]?.side, baseY, fade: fades[i]
     })) : [],
-    visitor: () => antMetric(visitorIndex(), position.x, position.z, path.length ? "walk" : "idle", heading8),
+    visitor: () => {
+      const seat = seatedAt();
+      return seat ? antMetric(visitorIndex(), seat.x, seat.z, "seated", 4, seatedY(VISITOR_SCALE))
+        : antMetric(visitorIndex(), position.x, position.z, path.length ? "walk" : "idle", heading8);
+    },
     marker: () => { const m = marker.state; if (!m) return null; const p = project(corner.set(m.x, 0, m.z)); return { ...m, sx: p.x, sy: p.y }; } };
   // Plaza instances are the crowd (including ants walking off) then the visitor, the battle its camp ants (with those walking
   // off), the other viewers' ants, then the visitor; the theater draws actors, spectators, then the visitor.
@@ -618,7 +634,16 @@ if (vAntFade < .999) { ivec2 cell = ivec2(mod(gl_FragCoord.xy, 4.)); if ((ANT_BA
     const aim = aimCx(), settled = lens.cx === aim && lens.halfW === fit.halfW && lens.top === fit.top;
     metrics.wall = plaza ? { rects, drawn: boards.drawn, get shimmer() { return boards.loading(); }, body: metrics.wall?.body ?? 0, ppu: width / (2 * lens.halfW), section: view.section, overview: view.overview, settled, front, yaw, follow: zoomed() && visiting === null, pan: aim - fit.cx, doors } : null;
     const key = ids.map((id) => `${id}:${rects[id].x.toFixed(1)},${rects[id].y.toFixed(1)},${rects[id].width.toFixed(1)}`).join("|");
-    if (key !== rectKey) { rectKey = key; events.panels?.(ids.length ? rects : null); }
+    if (key !== rectKey) {
+      rectKey = key;
+      events.panels?.(ids.length ? rects : null);
+      if (state.scene === "theater") {
+        const chair = THEATER_CHAIR;
+        events.chairs?.(THEATER_SEATS.map(({ x, z }) => screenRect({
+          x, y: chair.backBottom + chair.backHeight / 2, w: chair.width, h: chair.backHeight
+        }, z + chair.backZ + chair.backDepth / 2)));
+      }
+    }
   }
   function resize() {
     // Detached export canvases have no layout box: use their drawing buffer at 1x.
@@ -637,7 +662,7 @@ if (vAntFade < .999) { ivec2 cell = ivec2(mod(gl_FragCoord.xy, 4.)); if ((ANT_BA
     front = visibleFront();
     // Keep the visitor on the floor the new frame still shows.
     if (position.z > front - .35) {
-      position.z = front - .35; path = [];
+      position.z = front - .35; path = []; selectSeat(null);
       // The clamped row can cut through crates / side buildings: slide inward until the spot is walkable.
       const obstacles = worldObstacles(state.scene);
       while (!walkable(position, obstacles) && Math.abs(position.x) > .1) position.x -= Math.sign(position.x) * .1;
@@ -669,7 +694,7 @@ if (vAntFade < .999) { ivec2 cell = ivec2(mod(gl_FragCoord.xy, 4.)); if ((ANT_BA
       if (distance > 1e-6) visitorLean = leanOf(dx / distance, visitorLean);
       // Speed and step follow the size the visitor is drawn at (see VISITOR_FEET); the stride is counted in poses.
       const reach = dt * VISITOR_SPEED * walkSize;
-      if (distance < reach) { position.x = target.x; position.z = target.z; path.shift(); }
+      if (distance <= reach) { position.x = target.x; position.z = target.z; path.shift(); }
       else { position.x += dx / distance * reach; position.z += dz / distance * reach; }
       visitorStride += Math.min(distance, reach) / (VISITOR_STEP / 2 * walkSize);
     } else visitorStride = 0;
@@ -766,6 +791,7 @@ if (vAntFade < .999) { ivec2 cell = ivec2(mod(gl_FragCoord.xy, 4.)); if ((ANT_BA
     };
     const placeShadow = (i: number, x: number, z: number, k: number, y = 0) => { dummy.position.set(x, y + .025, z); dummy.rotation.set(-Math.PI / 2, 0, 0); dummy.scale.set(size * k, .55 * size * k, 1); dummy.updateMatrix(); shadows.setMatrixAt(i, dummy.matrix); };
     const you = visitorIndex(), heads: Record<string, { x: number; y: number }> = {}, peerTags: LabelSpec[] = [];
+    const visitorSeat = seatedAt();
     // In the battle the peers' instances follow the camp ants'.
     const walkers = peerCrowd(), firstPeer = state.scene === "battle" ? battle.ants.length : 0;
     if (theater) {
@@ -803,7 +829,7 @@ if (vAntFade < .999) { ivec2 cell = ivec2(mod(gl_FragCoord.xy, 4.)); if ((ANT_BA
         const sitting = !traveler || traveler.phase === "seated", at = sitting ? point : traveler.point;
         const dir = sitting ? 4 : facing8(traveler.dx, traveler.dz);
         const reaction = sitting && mode === "play" && line ? theaterReaction(at.x, at.z, line, actingTime) : null;
-        const baseY = sitting ? (reaction?.lift ?? 0) + THEATER_CHAIR.seatY - seatedFrame.rect[3] * (1.45 / 235) / WALL_COS * .066 : 0;
+        const baseY = sitting ? (reaction?.lift ?? 0) + seatedY(1.45 / 235) : 0;
         const fade = traveler?.phase === "away" ? 0 : 1;
         theaterAnts[i] = { point: at, baseY, state: sitting ? "seated" : traveler.phase, dir };
         fades[i] = fade;
@@ -819,6 +845,13 @@ if (vAntFade < .999) { ivec2 cell = ivec2(mod(gl_FragCoord.xy, 4.)); if ((ANT_BA
     }
     for (let i = theater ? you : 0; i < ants.count; i++) {
       const visitor = i === you;
+      if (visitor && visitorSeat) {
+        fades[i] = 1;
+        placeSprite(i, seatedFrame, visitorSeat.x, visitorSeat.z, VISITOR_SCALE, seatedY(VISITOR_SCALE));
+        ants.setColorAt(i, color.set(state.color));
+        dummy.scale.set(0, 0, 0); dummy.updateMatrix(); shadows.setMatrixAt(i, dummy.matrix);
+        continue;
+      }
       if (state.scene === "battle" && !visitor && i < firstPeer) {
         const b = battle.ants[i], variant = SIDE_VARIANT[b.side], walking = !!b.path.length || b.moved, still = !ambient();
         fades[i] = b.fade;
@@ -907,8 +940,10 @@ if (vAntFade < .999) { ivec2 cell = ivec2(mod(gl_FragCoord.xy, 4.)); if ((ANT_BA
     (antGeometry.getAttribute("antFade") as THREE.InstancedBufferAttribute).needsUpdate = true;
     // The name tag sits just above the visitor's head. Each door carries its name plate; at a door the visitor stands in front of
     // that plate (a low door is about head high on screen), so the prompt lies on the floor just past its feet instead.
-    const head = (talls[you] ?? 1.73) * 1.04 + (state.scene === "battle" ? courtFloor(position.x, position.z) : 0), near = entranceAt(state.scene, position)?.scene;
-    const tags: LabelSpec[] = [...peerTags, ...visitorTag === null ? [] : [{ id: "visitor", text: visitorTag, style: "name" as const, at: { x: position.x, y: head, z: position.z } }]];
+    const at = visitorSeat ?? position;
+    const baseY = visitorSeat ? seatedY(VISITOR_SCALE) : state.scene === "battle" ? courtFloor(position.x, position.z) : 0;
+    const head = (talls[you] ?? 1.73) * 1.04 + baseY, near = entranceAt(state.scene, position)?.scene;
+    const tags: LabelSpec[] = [...peerTags, ...visitorTag === null ? [] : [{ id: "visitor", text: visitorTag, style: "name" as const, at: { x: at.x, y: head, z: at.z } }]];
     if (plaza) for (const e of PLAZA_ENTRANCES) {
       tags.push({ id: `door-${e.scene}`, text: e.name, style: "sign", at: { x: e.x, y: SIGN_Y, z: SIGN_Z } });
       if (near === e.scene) tags.push({ id: `entrance-${e.scene}`, text: `${e.name} 입구 · 들어가기 ↗`, style: "prompt", at: { x: e.x, y: .05, z: position.z + 1.4 } });
@@ -916,7 +951,7 @@ if (vAntFade < .999) { ivec2 cell = ivec2(mod(gl_FragCoord.xy, 4.)); if ((ANT_BA
     labels.set(tags);
     const tagRects = labels.measure(camera, width, height), tagKey = Object.entries(tagRects).map(([id, r]) => `${id}:${r.x.toFixed(0)},${r.y.toFixed(0)},${r.width.toFixed(0)}`).join("|");
     if (tagKey !== labelKey) { labelKey = tagKey; events.labels?.(tagRects); }
-    const p = project(corner.set(position.x, head, position.z)); events.avatar?.(p.x, p.y, position);
+    const p = project(corner.set(at.x, head, at.z)); events.avatar?.(p.x, p.y, at);
     if (walkers) events.peers?.(heads);
     const query = timer && queries.length < 6 ? gl.createQuery() : null;
     if (query) gl.beginQuery(timer.TIME_ELAPSED_EXT, query);
@@ -947,12 +982,25 @@ if (vAntFade < .999) { ivec2 cell = ivec2(mod(gl_FragCoord.xy, 4.)); if ((ANT_BA
     if (target) walkTo({ x: target.x, z: limitZ(target.z) }, true);
   }
   /** `clicked`: a floor or door click asked for this walk, so its end gets the ground marker; any other walk clears it. */
-  function walkTo(target: Point, clicked = false) {
-    if (Math.hypot(target.x - position.x, target.z - position.z) < 1e-3) return; // Already there after clamping.
-    path = findWorldPath(position, target, worldObstacles(state.scene));
+  function walkTo(target: Point, clicked = false, chair: number | null = null) {
+    if (chair === null && seatTarget === null && Math.hypot(target.x - position.x, target.z - position.z) < 1e-3) return;
+    const route = findWorldPath(position, target, worldObstacles(state.scene));
+    if (!route.length && state.scene === "theater") return;
+    selectSeat(chair);
+    path = route;
     const end = path[path.length - 1];
     if (clicked && end) marker.show(end); else marker.hide();
     if (end) { events.step?.(); events.walk?.(end); }
+  }
+  function toggleSeat(index: number) {
+    const seat = THEATER_SEATS[index];
+    if (state.scene !== "theater" || !seat || THEATER_AUDIENCE.includes(seat)) return;
+    if (seatTarget === index) {
+      path = [];
+      selectSeat(null);
+      return;
+    }
+    walkTo(seatApproach(seat), false, index);
   }
   // The floor is only walkable where the framed view shows it.
   const limitZ = (z: number) => Math.min(z, front - .35);
@@ -971,7 +1019,7 @@ if (vAntFade < .999) { ivec2 cell = ivec2(mod(gl_FragCoord.xy, 4.)); if ((ANT_BA
     if (changed || motion || state.stock !== next.stock) { cheer = null; lastHit = undefined; }
     state = next;
     if (changed) {
-      path = []; snap = true; visiting = null; marker.hide();
+      path = []; selectSeat(null); snap = true; visiting = null; marker.hide();
       cast = state.absent ? 0 : 1; lead = 0; actingFor = null; actingTime = 0;
       battle.reset(); // the camps are placed as they stand, not walked in
       if (state.scene === "plaza") { position.x = 0; position.z = .4; }
@@ -989,7 +1037,8 @@ if (vAntFade < .999) { ivec2 cell = ivec2(mod(gl_FragCoord.xy, 4.)); if ((ANT_BA
   const lost = (event: Event) => { event.preventDefault(); events.failure?.(); }; canvas.addEventListener("webglcontextlost", lost);
   buildRoom(); population();
   return {
-    update, draw, click, metrics, position,
+    update, draw, click, toggleSeat, metrics,
+    get position() { return seatedAt() ?? position; },
     setView(next) {
       if (next.layout !== view.layout) snap = true;
       // A section this renderer did not ask for was chosen by hand: the visitor walks to its centre.
@@ -1008,7 +1057,12 @@ if (vAntFade < .999) { ivec2 cell = ivec2(mod(gl_FragCoord.xy, 4.)); if ((ANT_BA
     cheer(team) {
       if (state.scene === "battle" && ambient() && battle.ants.some((a) => !a.leaving && a.side === team)) cheer = { team, age: 0 };
     },
-    move(x, z) { visiting = null; const target = { x: position.x + x, z: limitZ(position.z + z) }; if (walkable(target, worldObstacles(state.scene))) walkTo(target); },
+    move(x, z) {
+      visiting = null;
+      const target = { x: position.x + x, z: limitZ(position.z + z) };
+      if (walkable(target, worldObstacles(state.scene))) walkTo(target);
+      else if (seatedAt()) selectSeat(null);
+    },
     async capture(frame) {
       const target = document.createElement("canvas"); target.width = 1200; target.height = 620; target.style.width = "1200px"; target.style.height = "620px";
       // Export uses the exact scene builder, atlas, lighting and population mapping.

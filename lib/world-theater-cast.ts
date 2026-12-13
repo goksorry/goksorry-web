@@ -2,13 +2,17 @@ import type { Point } from "./world-navigation";
 import type { WorldSummary } from "./world";
 
 export const THEATER_STAGE = { x: 0, z: -2, width: 10, depth: 3, height: .7 };
-export const THEATER_CHAIR = { width: 1.2, depth: .65, seatY: .5, backZ: .35, backDepth: .15, backHeight: .79 };
+export const THEATER_CHAIR = { width: 1.2, depth: .65, seatY: .5, backZ: .35, backDepth: .15, backBottom: .3, backHeight: .79 };
 export const THEATER_CARPET = { x: THEATER_STAGE.x, width: THEATER_STAGE.width, border: .14, depth: 8.9 };
 const rows = [3.6, 6.1];
+export const THEATER_COLUMNS = 5;
 export const THEATER_SEATS: Point[] = rows.flatMap((z) =>
-  Array.from({ length: 5 }, (_, i) => ({ x: THEATER_CARPET.x + (i - 2) * 1.7, z }))
+  Array.from({ length: THEATER_COLUMNS }, (_, i) => ({ x: THEATER_CARPET.x + (i - (THEATER_COLUMNS - 1) / 2) * 1.7, z }))
 );
+// The spectator walking to the door keeps their seat for the return trip.
 export const THEATER_AUDIENCE = [0, 2, 3, 6, 8].map((i) => THEATER_SEATS[i]);
+/** The visitor stands on the stage side of the chair to sit down or get up. */
+export const seatApproach = ({ x, z }: Point): Point => ({ x, z: z - .85 });
 export const THEATER_DOOR = { x: 5.65, half: .7, height: 1.9, insideZ: -5.85 };
 export const THEATER_ACTORS = [{ side: "bearish", x: -1.6 }, { side: "bullish", x: 1.6 }] as const;
 

@@ -1,6 +1,7 @@
 "use client";
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { PLAZA_ENTRANCES, entranceAt, swipeStep } from "@/lib/world-navigation";
+import { THEATER_AUDIENCE, THEATER_COLUMNS, THEATER_SEATS } from "@/lib/world-theater-cast";
 import type { WorldScene } from "@/lib/world";
 import { BattleControls } from "./battle-controls";
 import { WorldPierrot } from "./world-pierrot";
@@ -16,7 +17,7 @@ import { supportsWebGL2 } from "./webgl-support";
 import { useWorldSnack } from "./world-snackbar";
 import { boardSpecs, type BoardSource } from "./board-specs";
 import type { BoardSpec } from "./board-layer";
-import { type WallModel, type WallSection, type WallView } from "@/lib/world-wall";
+import { type WallModel, type WallRect, type WallSection, type WallView } from "@/lib/world-wall";
 
 type Props = Omit<RenderState, "plazaIndex"> & {
   emote: string; children: ReactNode; board: BoardSource; view: WallView; styleKey: string;
@@ -48,6 +49,8 @@ export default function HD2DWorld(props: Props) {
   // Automatic retries used since the last successful start or manual retry.
   const retries = useRef(0);
   const [nearby, setNearby] = useState<WorldScene | null>(null);
+  const [chairs, setChairs] = useState<WallRect[]>([]);
+  const [seatTarget, setSeatTarget] = useState<number | null>(null);
   // Other viewers on the plaza and in the battle: shared through the chat hub while the 3D scene is shown.
   const { user } = useSessionSnapshot();
   const shared = props.shared && !user?.profile_setup_required && mode === "webgl" ? presenceScene(props.scene) : null;
@@ -69,6 +72,7 @@ export default function HD2DWorld(props: Props) {
     let cancelled = false, retry: ReturnType<typeof setTimeout> | undefined; setMode("loading");
     const fail = () => {
       if (cancelled) return;
+      setSeatTarget(null);
       cancelAnimationFrame(animation.current);
       if (retries.current >= AUTO_RETRIES) { setMode("failed"); return; }
       // Stay on the loading view; the next attempt disposes this renderer and starts a fresh one.
@@ -76,6 +80,7 @@ export default function HD2DWorld(props: Props) {
       retry = setTimeout(() => setAttempt((n) => n + 1), RETRY_DELAY_MS * retries.current);
     };
     void import("./hd2d-renderer").then(({ createWorldRenderer }) => cancelled ? null : createWorldRenderer(canvas.current!, latest.current, {
+      chairs: setChairs, seatTarget: setSeatTarget,
       panels(rects) {
         // Pin each DOM twin (hit target + screen-reader copy) onto its wall panel.
         if (rects) for (const [id, r] of Object.entries(rects)) {
@@ -169,6 +174,10 @@ export default function HD2DWorld(props: Props) {
     : crowdDistribution(summary, capacity);
   const sides = (["bullish", "bearish", "neutral"] as const).flatMap((side) => Array.from({ length: counts[side] }, () => side));
   const fallback = mode !== "webgl", designedStatic = mode === "unsupported" || mode === "failed";
+  function moveWithArrows(event: KeyboardEvent) {
+    const delta: Record<string, [number, number]> = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] };
+    if (delta[event.key]) { event.preventDefault(); renderer.current?.move(...delta[event.key]); }
+  }
   return <div ref={host} className="hd2d-stage" style={designedStatic && props.scene === "theater" ? { height: `calc(100% - ${props.view.hudBottom}px)` } : undefined} data-renderer={mode} data-static={designedStatic || undefined} data-population={sides.length + 1} data-hope={counts.bullish} data-fear={counts.bearish} data-neutral={counts.neutral} onPointerDownCapture={(event) => {
       swipe.current = event.pointerType !== "mouse" && swipeable ? { x: event.clientX, y: event.clientY, t: event.timeStamp } : null;
     }} onPointerUpCapture={(event) => {
@@ -192,12 +201,17 @@ export default function HD2DWorld(props: Props) {
         return <span key={i} className="world-static-ant" data-side={side} style={{ left: `${x}%`, top: `${y}%`, backgroundPosition: `0 ${side === "bearish" ? 75 : side === "bullish" ? 100 : 0}%` }} />;
       }) : sides.map((side, i) => <span key={i} className="world-static-ant" data-side={side} style={{ left: `${21 + i * 17 % 57}%`, top: `${56 + i * 13 % 27}%`, backgroundPosition: `${(i % 5 ? 3 : i % 4) / 3 * 100}% ${side === "bearish" ? 75 : side === "bullish" ? 100 : 0}%` }} />)}
     </div>}
-    <canvas ref={canvas} className="hd2d-canvas" hidden={fallback} tabIndex={fallback ? -1 : 0} role="group" aria-label="개미 월드. 바닥 클릭 또는 방향키로 이동" onClick={(event) => {
+    <canvas ref={canvas} className="hd2d-canvas" hidden={fallback} tabIndex={fallback ? -1 : 0} role="group" aria-label={props.scene === "theater" ? "개미극장. 빈 좌석을 눌러 앉거나 일어나기. 바닥 클릭 또는 방향키로 이동" : "개미 월드. 바닥 클릭 또는 방향키로 이동"} onClick={(event) => {
       const bounds = event.currentTarget.getBoundingClientRect(); event.currentTarget.focus(); renderer.current?.click(event.clientX - bounds.left, event.clientY - bounds.top);
-    }} onKeyDown={(event) => {
-      const delta: Record<string, [number, number]> = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] };
-      if (delta[event.key]) { event.preventDefault(); renderer.current?.move(...delta[event.key]); }
-    }} />
+    }} onKeyDown={moveWithArrows} />
+    {!fallback && props.scene === "theater" && chairs.map(({ x, y, width, height }, i) => {
+      const reserved = THEATER_AUDIENCE.includes(THEATER_SEATS[i]);
+      const name = `${Math.floor(i / THEATER_COLUMNS) + 1}열 ${i % THEATER_COLUMNS + 1}번 좌석`;
+      return <button key={i} className="world-theater-seat" type="button" disabled={reserved}
+        aria-label={reserved ? `${name} · 관객 자리` : name} aria-pressed={reserved ? undefined : seatTarget === i}
+        title={reserved ? "관객 자리" : seatTarget === i ? "자리 비우기" : "앉기"}
+        style={{ left: x, top: y, width, height }} onClick={() => renderer.current?.toggleSeat(i)} onKeyDown={moveWithArrows} />;
+    })}
     <div className="world-atmosphere" aria-hidden="true" data-mood={summary.total < 3 ? "watching" : summary.mood} />
     <div ref={avatar} className="world-avatar-label" data-testid="world-avatar" hidden={fallback}><span>{props.emote || "나"}</span></div>
     {!fallback && <WorldSpeechBubble ref={bubble} />}

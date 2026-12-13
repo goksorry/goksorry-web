@@ -4,7 +4,7 @@ import { readFile, writeFile } from "node:fs/promises";
 import { buildWorldFrame, worldDate, type WorldFrame } from "../lib/world";
 import type { RenderMetrics } from "../components/world/hd2d-renderer";
 import antAtlas from "../components/world/ant-atlas.json";
-import { THEATER_AUDIENCE, THEATER_CHAIR, THEATER_DOOR, THEATER_STAGE } from "../lib/world-theater-cast";
+import { seatApproach, THEATER_AUDIENCE, THEATER_CHAIR, THEATER_DOOR, THEATER_SEATS, THEATER_STAGE } from "../lib/world-theater-cast";
 import { WALL_COS, WALL_FACE_Z } from "../lib/world-wall";
 
 const stage = (page: Page) => page.locator(".hd2d-stage");
@@ -282,6 +282,7 @@ test("replay gaps, date changes, 0-10 axis, share and rendered PNG", async ({ pa
 test("theater keeps replay controls and PNG export without WebGL2", async ({ page }) => {
   await prepareWorld(page); await withoutWebGL2(page); await page.goto("/?scene=theater");
   await expect(stage(page)).toHaveAttribute("data-renderer", "unsupported");
+  await expect(page.locator(".world-theater-seat")).toHaveCount(0);
   await expect(page.locator(".world-static-scene")).toHaveCSS("background-image", /static-theater.png/);
   const play = page.getByRole("button", { name: "재생", exact: true });
   await expect(play).toBeEnabled();
@@ -348,6 +349,54 @@ test("theater without motion swaps its ants at once where records stop", async (
 });
 
 for (const viewport of [{ width: 1440, height: 1000 }, { width: 390, height: 844 }]) {
+  test.describe(`theater seats at ${viewport.width}px`, () => {
+    const touch = viewport.width === 390;
+    test.use({ viewport, hasTouch: touch });
+    test("the visitor can sit, change rows, and leave by floor or keyboard", async ({ page }, testInfo) => {
+      test.setTimeout(60_000);
+      await prepareWorld(page);
+      if (touch) await page.emulateMedia({ reducedMotion: "reduce" });
+      await page.goto("/?scene=theater"); await webgl(page);
+      const canvas = page.locator("canvas");
+      const visitor = () => canvas.evaluate((node) => (node as HTMLCanvasElement & { worldMetrics: RenderMetrics }).worldMetrics.visitor());
+      const front = page.getByRole("button", { name: "1열 2번 좌석", exact: true });
+      const back = page.getByRole("button", { name: "2열 1번 좌석", exact: true });
+      const sit = async (index: number) => {
+        await expect.poll(visitor, { timeout: 20_000 }).toMatchObject({ ...THEATER_SEATS[index], state: "seated", frame: "neutral.sit.b", dir: 4 });
+        expect((await theaterCast(page)).audience).toHaveLength(5);
+      };
+      await expect(page.locator(".world-theater-seat:enabled")).toHaveCount(5);
+      await expect(page.getByRole("button", { name: "2열 4번 좌석 · 관객 자리" })).toBeDisabled();
+      const start = await visitor(), bounds = (await canvas.boundingBox())!;
+      const far = page.getByRole("button", { name: "2열 5번 좌석", exact: true });
+      await far.click();
+      await expect.poll(async () => (await visitor()).state, { intervals: [30] }).toBe("walk");
+      if (touch) await front.tap(); else await front.click();
+      await expect(far).toHaveAttribute("aria-pressed", "false");
+      await expect(front).toHaveAttribute("aria-pressed", "true");
+      await sit(1);
+      await page.screenshot({ path: testInfo.outputPath("front-seat.png") });
+      await page.getByLabel("극장 시간 탐색", { exact: true }).fill("1");
+      expect((await visitor()).state).toBe("seated");
+      if (touch) await back.tap(); else await back.click();
+      await expect(front).toHaveAttribute("aria-pressed", "false");
+      await sit(5);
+      await page.screenshot({ path: testInfo.outputPath("back-seat.png") });
+      await back.press("ArrowRight");
+      await expect.poll(visitor).toMatchObject({ state: "idle", x: THEATER_SEATS[5].x + 1 });
+      await back.press("Enter"); await sit(5);
+      await back.press("Space");
+      await expect.poll(visitor).toMatchObject({ state: "idle", ...seatApproach(THEATER_SEATS[5]) });
+      await back.press("Enter"); await sit(5);
+      await page.mouse.click(bounds.x + start.sx, bounds.y + start.sy + start.sh / 2);
+      await expect(back).toHaveAttribute("aria-pressed", "false");
+      await expect.poll(async () => {
+        const me = await visitor();
+        return me.state === "idle" && Math.hypot(me.x - start.x, me.z - start.z) < .15;
+      }, { timeout: 15_000 }).toBe(true);
+    });
+  });
+
   test(`theater stage and audience stay visible while replay reverses at ${viewport.width}px`, async ({ page }, testInfo) => {
     test.setTimeout(60_000);
     const frame = await prepareWorld(page);
@@ -458,7 +507,10 @@ for (const viewport of [{ width: 1440, height: 1000 }, { width: 390, height: 844
       }
       if (ant.state === "away") {
         expect(ant.fade).toBe(0);
-        if (!phases.has("away")) await page.clock.fastForward(42_000);
+        if (!phases.has("away")) {
+          await expect(page.getByRole("button", { name: "2열 4번 좌석 · 관객 자리" })).toBeDisabled();
+          await page.clock.fastForward(42_000);
+        }
       }
       if (ant.state === "seated" && phases.has("in")) {
         expect(seatState(ant)).toEqual(lastSeat); phases.add("returned"); break;

@@ -4,7 +4,7 @@ import { CAMP_X, SIDE_ORDER, ratioGauge, crowdCapacity, crowdDistribution, plaza
 import { WORLD_SCENES, buildWorldFrame, buildWorldReplay, worldSceneOf, worldSummary, type WorldSide } from "../lib/world";
 import { findWorldPath, clearSegment, worldObstacles, walkable, entranceAt, plazaDoorWay, PLAZA_DOOR, PLAZA_ENTRANCES } from "../lib/world-navigation";
 import { COURT, PRESSURE_Z } from "../lib/world-battle-court";
-import { THEATER_CARPET, THEATER_CHAIR, THEATER_SEATS, THEATER_STAGE } from "../lib/world-theater-cast";
+import { seatApproach, THEATER_AUDIENCE, THEATER_CARPET, THEATER_CHAIR, THEATER_SEATS, THEATER_STAGE } from "../lib/world-theater-cast";
 import { WALL_PANELS } from "../lib/world-wall";
 import { worldRows } from "./world-fixture";
 
@@ -93,6 +93,20 @@ test("both theater rows line up on the stage axis and leave equal side aisles in
       expect(seat.x - row[2].x).toBeCloseTo((i - 2) * (row[1].x - row[0].x));
       const edge = Math.abs(seat.x - THEATER_CARPET.x) + THEATER_CHAIR.width / 2;
       expect(edge + .6).toBeLessThan(THEATER_CARPET.width / 2 - THEATER_CARPET.border);
+    }
+  }
+});
+
+test("all free chairs can be reached from either aisle without crossing the seats", () => {
+  const obstacles = worldObstacles("theater");
+  const approaches = THEATER_SEATS.filter((seat) => !THEATER_AUDIENCE.includes(seat)).map(seatApproach);
+  expect(approaches).toHaveLength(5);
+  for (const start of [{ x: -4.65, z: 2.45 }, ...approaches]) {
+    for (const end of approaches) {
+      const path = findWorldPath(start, end, obstacles);
+      expect(path.at(-1)).toEqual(end);
+      let from = start;
+      for (const step of path) { expect(clearSegment(from, step, obstacles)).toBe(true); from = step; }
     }
   }
 });

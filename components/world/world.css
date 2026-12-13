@@ -317,6 +317,14 @@ body:has(.world-page .world-modal-backdrop) .world-page > .policy-change-banner 
 .world-root[data-scene=theater] .world-static-ant { width:18cqw; height:18cqw; top:25%; transform:scaleX(-1); }
 .world-root[data-scene=theater] .world-static-ant[data-side=bearish] { left:28%; background-position:0 75%; }
 .world-root[data-scene=theater] .world-static-ant[data-side=bullish] { right:28%; background-position:0 100%; }
+.world-root .world-theater-seat { position:absolute; min-height:0; padding:0; border:0; border-radius:0; background:transparent; touch-action:manipulation; }
+/* Light the brass trim only. The next row's heads overlap the backs of the front chairs. */
+.world-theater-seat:enabled::before { content:""; position:absolute; inset:-20% 0 0; }
+.world-root .world-theater-seat[aria-pressed=true] { box-shadow:inset 0 3px #ffda86; }
+.world-root .world-theater-seat:focus-visible { outline-offset:-2px; }
+@media (hover:hover) {
+  .world-theater-seat[aria-pressed=false]:hover { box-shadow:inset 0 3px #e4bb79; }
+}
 /* The replay's dialogue is pinned to the projection of the proscenium. */
 .hd2d-stage[data-renderer=webgl] [data-wall-panel=replay] { overflow:visible; }
 .world-stage-line { container-type:inline-size; pointer-events:none; }
