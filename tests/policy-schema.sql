@@ -4,13 +4,19 @@ begin;
 create schema if not exists auth;
 create or replace function auth.uid() returns uuid language sql as $$ select null::uuid $$;
 \ir ../db/schema.sql
+create temp table published_before_replay as select * from public.policy_document_versions;
 \ir ../db/migrations/031_reduce_retention_cadence.sql
+\ir ../db/migrations/037_ant_points_policies.sql
 
 do $$ begin
-  assert (select count(*) = 4 from public.policy_document_versions), 'four historical revision rows, no duplicate on replay';
-  assert (select bool_and(effective_at - published_at >= interval '7 days') from public.policy_document_versions), 'at least seven full days notice';
-  assert (select bool_and(is_adverse) from public.policy_document_versions), 'both revisions require advance notice';
-  assert (select bool_and(extract(hour from effective_at at time zone 'Asia/Seoul') = 0) from public.policy_document_versions), 'effective time must be Korea midnight';
+  assert not exists (select * from public.policy_document_versions except select * from published_before_replay), 'no duplicate on replay';
+  assert not exists (select * from published_before_replay except select * from public.policy_document_versions), 'preserve published history';
+  assert (select bool_and(effective_at - published_at >= interval '168 hours') from public.policy_document_versions where is_adverse), 'at least seven full days notice';
+  assert (select count(*) = 4 and bool_and(is_adverse and extract(hour from effective_at at time zone 'Asia/Seoul') = 0)
+    from public.policy_document_versions where id in ('8b52c24b-bf91-4a62-b542-fb2c5fe2b317','a59af39c-a758-4a8f-878a-a9bf5634ba17',
+      '59c66f82-6df5-4f93-910b-52ff364bd4a5','b782af64-6e13-4a1a-a38d-60ba8f48a9a2')), 'four historical revisions scheduled at Korea midnight';
+  assert (select count(distinct type) = 2 and bool_and(is_adverse) from public.policy_document_versions
+    where superseded_at is null and effective_at > clock_timestamp() and body like '%개미의 내공%'), 'point notices';
 end $$;
 
 insert into public.profiles(id, email, nickname) values

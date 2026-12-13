@@ -48,7 +48,8 @@ end$$;
 select goksorry_private.run_data_retention();
 do $$begin
  assert (select (deleted_counts->>'external_posts')::int=0 from goksorry_private.retention_status), 'repeated cleanup is idempotent';
- assert (select count(*)=2 from policy_document_versions where superseded_at is null), 'one pending revision per policy';
+ assert (select count(*)=2 and count(distinct type)=2 from policy_document_versions
+   where superseded_at is null and effective_at > clock_timestamp()), 'one pending revision per policy';
  assert (select effective_at-published_at>=interval '7 days' from policy_document_versions where id='b782af64-6e13-4a1a-a38d-60ba8f48a9a2'), 'notice retained';
 end$$;
 rollback;

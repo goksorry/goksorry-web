@@ -14,7 +14,8 @@ do $$begin
  assert (select count(*)=0 from public.sentiment_results);
  assert (select count(*)=0 from public.world_snapshots where frame::text like '%PRIVATE%');
  assert (select (frame->'overall'->>'total')::int=1 from public.world_snapshots limit 1);
- assert (select count(*)=2 from public.policy_document_versions where superseded_at is null and effective_at>now());
+ assert (select count(*)=2 and count(distinct type)=2 from public.policy_document_versions
+   where superseded_at is null and effective_at > clock_timestamp());
  assert (select bool_and(effective_at >= published_at + interval '7 days') from public.policy_document_versions where id in ('43f021b5-8e72-413a-91cf-e581b4f56e6c','8427c609-610d-49f1-9ca4-380f6137cf56'));
  begin
    insert into public.external_posts(source,post_key,title,url) values ('dc_stock','blocked','PRIVATE','https://evil.invalid/post');
