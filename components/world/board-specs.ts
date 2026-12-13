@@ -15,7 +15,11 @@ export function plazaBoardSpecs(model: WallModel, style: BoardPaintStyle): Board
     if (id === "pierrot") return { id, rect: WALL_PANELS[id], loading, content: { kind: "image", src: loading ? "" : model.pierrot.src } };
     return {
       id, rect: WALL_PANELS[id], loading,
-      content: { kind: "paint", key: JSON.stringify([model[id], style]), paint: (canvas, box) => paintWallPanel(id, canvas, model, box, style) }
+      content: {
+        kind: "paint", key: JSON.stringify([model[id], style]),
+        images: id === "room" && model.room.items.some((item) => item.grade) ? ["/world/ants.png"] : [],
+        paint: (canvas, box, images) => paintWallPanel(id, canvas, model, box, style, images.get("/world/ants.png"))
+      }
     };
   });
 }

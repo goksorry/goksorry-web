@@ -58,9 +58,7 @@ export async function PATCH(request: Request) {
     .maybeSingle();
 
   if (profileError) {
-    if (profileError) {
-      logApiError("profile lookup failed", requestId, profileError);
-    }
+    logApiError("profile lookup failed", requestId, profileError);
     return jsonMessage(requestId, 500, "프로필을 불러오지 못했습니다.");
   }
 
@@ -137,7 +135,23 @@ export async function PATCH(request: Request) {
   const { error: updateError } = await profileQuery;
 
   if (updateError) {
+    if (updateError.code === "P0701") {
+      return jsonMessage(requestId, 403, "탈퇴 후 7일이 지나야 다시 가입할 수 있습니다.");
+    }
     if (updateError.code === "23505") {
+      // Concurrent identical submissions can both read an absent profile.
+      // Only acknowledge a completed signup belonging to this exact identity.
+      if (!profile) {
+        const { data: saved } = await service
+          .from("profiles")
+          .select("email,google_sub,nickname,nickname_confirmed_at,age_confirmed_at,terms_agreed_at,privacy_agreed_at")
+          .eq("id", user.id)
+          .maybeSingle();
+        if (saved && saved.email === updates.email && saved.google_sub === (updates.google_sub ?? null)
+          && saved.nickname === nickname && !getProfileSetupState(saved).needs_setup) {
+          return NextResponse.json({ ok: true, nickname, profile_setup_required: false });
+        }
+      }
       return jsonMessage(requestId, 409, "이미 사용 중인 닉네임입니다.");
     }
     logApiError("profile update failed", requestId, updateError);
@@ -173,8 +187,6 @@ export async function DELETE(request: Request) {
   try {
     await withdrawAccount({
       id: user.id,
-      email: user.email,
-      googleSub: user.google_sub,
       reason: "user_requested"
     });
   } catch (error) {

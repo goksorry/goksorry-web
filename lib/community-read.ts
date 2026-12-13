@@ -19,6 +19,7 @@ export type CommunityPostListItem = {
   href: string;
   title: string;
   createdAt: string | null;
+  authorId: string;
   authorNickname: string | null;
   commentCount: number;
   boardLabel?: string | null;
@@ -61,6 +62,7 @@ export type CommunityPostDetailData = {
     id: string;
     content: string;
     created_at: string;
+    author_id: string;
     author_nickname: string | null;
   }>;
   commentsError: string | null;
@@ -113,6 +115,7 @@ export const getCachedCommunityHomeData = unstable_cache(
             href: `/community/${board.slug}/${post.id}`,
             title: formatPinnedNoticeTitle(String(post.title ?? ""), Boolean(post.is_pinned_notice)),
             createdAt: post.created_at ? String(post.created_at) : null,
+            authorId: String(post.author_id),
             authorNickname: mapAuthorNickname(post.profiles),
             commentCount: commentCounts.get(String(post.id)) ?? 0,
             boardLabel: board.name ? String(board.name) : String(board.slug)
@@ -122,7 +125,7 @@ export const getCachedCommunityHomeData = unstable_cache(
       postsError: postsError?.message ?? null
     };
   },
-  ["community-home-data"],
+  ["community-home-data-v2"],
   {
     revalidate: COMMUNITY_REVALIDATE_SEC,
     tags: [COMMUNITY_CACHE_TAGS.home, COMMUNITY_CACHE_TAGS.boards, COMMUNITY_CACHE_TAGS.recent]
@@ -194,6 +197,7 @@ export const getCachedCommunityBoardPageData = async (
             href: `/community/${hrefBoardSlug}/${post.id}`,
             title: formatPinnedNoticeTitle(String(post.title ?? ""), isPinnedNotice),
             createdAt: post.created_at ? String(post.created_at) : null,
+            authorId: String(post.author_id),
             authorNickname: mapAuthorNickname(post.profiles),
             commentCount: commentCounts.get(String(post.id)) ?? 0
           };
@@ -201,7 +205,7 @@ export const getCachedCommunityBoardPageData = async (
         postsError: postsResult.error?.message ?? null
       };
     },
-    [`community-board-page:${boardSlug}`],
+    [`community-board-page-v2:${boardSlug}`],
     {
       revalidate: COMMUNITY_REVALIDATE_SEC,
       tags: [COMMUNITY_CACHE_TAGS.board(boardSlug)]
@@ -267,12 +271,13 @@ export const getCachedCommunityPostDetailData = async (
           id: String(comment.id),
           content: String(comment.content),
           created_at: String(comment.created_at),
+          author_id: String(comment.author_id),
           author_nickname: mapAuthorNickname(comment.profiles)
         })),
         commentsError: commentsResult.error?.message ?? null
       };
     },
-    [`community-post-detail:${boardSlug}:${postId}`],
+    [`community-post-detail-v2:${boardSlug}:${postId}`],
     {
       revalidate: COMMUNITY_REVALIDATE_SEC,
       tags: [COMMUNITY_CACHE_TAGS.board(boardSlug), COMMUNITY_CACHE_TAGS.post(postId)]

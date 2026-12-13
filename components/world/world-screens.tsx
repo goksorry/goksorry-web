@@ -6,6 +6,7 @@ import { WALL_PANELS, wallPanelLoading, type WallModel, type WallPanelId } from 
 import type { SourceGroupId } from "@/lib/feed-source-groups";
 import { WALL_SKELETON_COLOR, WALL_SKELETON_WIDTHS } from "./wall-skeleton";
 import { sampleQuality, SAMPLE_DISPLAY_NOTE } from "@/lib/sample-quality";
+import { PointBadge } from "@/components/point-badge";
 
 export function SummaryNumbers({ summary, sampleLimited = false }: { summary: Omit<WorldSummary, "evidence">; sampleLimited?: boolean }) {
   const sample = sampleQuality(summary);
@@ -52,7 +53,7 @@ export function WorldWallDom({ model, onOpen, onCommunity, onFocusPanel }: {
       ? <ul className="world-wall-market">{model.market.items.map((item) => <li key={item.id} data-tone={item.tone}><span>{item.label}</span><strong>{item.value}</strong><em>{item.delta}</em></li>)}</ul>
       : waiting(model.market.state, "시장 지수 없음"))}
     {section("room", "곡소리방", "곡소리방 열기·글쓰기", model.room.items.length
-      ? <ul className="world-wall-list">{model.room.items.map((item) => <li key={item.id}><p>{item.text}</p><span>{item.author}{item.guest ? "*" : ""} · {item.time}{item.replies ? ` · 덧글 ${item.replies}` : ""}</span></li>)}</ul>
+      ? <ul className="world-wall-list">{model.room.items.map((item) => <li key={item.id}><p>{item.text}</p><span>{item.author}{item.guest ? "*" : <PointBadge grade={item.grade} />} · {item.time}{item.replies ? ` · 덧글 ${item.replies}` : ""}</span></li>)}</ul>
       : waiting(model.room.state, "아직 글이 없습니다"))}
     {section("pierrot", "주식 삐에로", "삐에로·지수 자세히", wallPanelLoading(model, "pierrot") ? <WallSkeleton rows={3} /> : <figure className="world-pierrot" data-band={model.pierrot.band}>
       {/* Original 300×200 artwork: no crop, redraw, or substitute character. */}

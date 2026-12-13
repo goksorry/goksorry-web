@@ -8,6 +8,7 @@ export type CreatedCommentPayload = {
   content: string;
   created_at: string;
   author_nickname: string | null;
+  author_grade: number | null;
 };
 
 export function CommentForm({
@@ -56,6 +57,7 @@ export function CommentForm({
           id: String(payload.comment.id),
           content: String(payload.comment.content),
           created_at: String(payload.comment.created_at),
+          author_grade: typeof payload.comment.author_grade === "number" ? payload.comment.author_grade : null,
           author_nickname:
             typeof payload.comment.author_nickname === "string" ? payload.comment.author_nickname : null
         });

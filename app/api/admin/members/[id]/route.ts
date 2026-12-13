@@ -194,7 +194,7 @@ export async function DELETE(request: Request, { params }: { params: { id: strin
 
   const { data: member, error } = await getServiceSupabaseClient()
     .from("profiles")
-    .select("id,email,role")
+    .select("id,role")
     .eq("id", id)
     .maybeSingle();
 
@@ -212,7 +212,6 @@ export async function DELETE(request: Request, { params }: { params: { id: strin
   try {
     await withdrawAccount({
       id: String(member.id),
-      email: String(member.email),
       reason: "admin_forced_withdrawal"
     });
   } catch (withdrawError) {

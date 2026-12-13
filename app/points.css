@@ -1,0 +1,200 @@
+/* Front-facing idle frame of the plaza's original 1254px ant sheet. */
+.point-ant {
+  display: inline-block;
+  flex: none;
+  height: 1.3em;
+  aspect-ratio: 139 / 232;
+  background: url("/world/ants.png") 11.3% 1.08% / 902.16% 540.52% no-repeat;
+  image-rendering: pixelated;
+}
+
+.point-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .25em;
+  flex: none;
+  padding: .1em .42em;
+  vertical-align: middle;
+  font: 800 .72rem/1.3 var(--site-font);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: #162229;
+  background-color: var(--point-color);
+  border: 1px solid #17232a40;
+  border-radius: 4px;
+  box-shadow: inset 0 -2px #17232a14;
+}
+
+.header-profile-link:has(.header-points) {
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: .65rem;
+  max-width: 100%;
+}
+
+.header-profile-link:has(.header-points) :is(.header-profile-name, .header-profile-email) {
+  max-width: 11rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.header-profile-link:hover:has(.header-points) { background: var(--surface-hover); }
+.header-points {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  display: inline-flex;
+  align-items: center;
+  gap: .35rem;
+  font-size: .8rem;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.header-points-short { display: none; }
+.world-account .header-profile-link:has(.header-points) { display: flex; }
+
+.community-post-row:has(.point-badge) { --community-author-width: 10rem; }
+.community-member {
+  display: inline-flex;
+  align-items: center;
+  vertical-align: middle;
+  gap: .32rem;
+  min-width: 0;
+  max-width: 100%;
+}
+.community-post-author:has(.point-badge) {
+  display: flex;
+  align-items: center;
+  gap: .32rem;
+  justify-content: flex-end;
+}
+.community-author-name, .goksorry-room-author-name {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.goksorry-room-author:has(.point-badge) { max-width: 100%; gap: .25rem; align-items: center; }
+
+.member-profile { width: min(100%, 48rem); min-width: 0; margin-inline: auto; }
+.point-welcome, .point-card {
+  margin: 1rem 0 1.4rem;
+  padding: clamp(.8rem, 2vw, 1.35rem);
+  border-radius: var(--radius-card);
+  border: 1px solid var(--line);
+  background: var(--panel-elevated);
+  color: var(--ink);
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.point-welcome { display: flex; align-items: center; gap: .8rem; line-height: 1.6; }
+.point-welcome .point-ant { height: 2.6rem; }
+.point-card h2 { margin: 0; color: var(--ink-soft); font-size: .92rem; }
+.point-standing, .point-standing > div, .point-meter, .point-actions {
+  display: flex;
+  align-items: center;
+  gap: .6rem;
+}
+.point-standing {
+  margin: .65rem 0;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  font-size: 1.25rem;
+  line-height: 1.25;
+}
+.point-standing .point-badge { font-size: 1.05rem; padding: .18em .55em; }
+.point-standing .point-ant { height: 1.8em; }
+.point-balance { font-size: clamp(1.35rem, 4vw, 1.85rem); letter-spacing: -.03em; }
+.point-balance[data-long=true] { font-size: clamp(.82rem, 4.5vw, 1.55rem); }
+.point-balance small { font-size: .66em; }
+.point-meter [role=progressbar] {
+  flex: 1;
+  height: .74rem;
+  background: var(--panel-soft);
+  border-radius: 3px;
+  border: 1px solid color-mix(in srgb, var(--ink) 35%, transparent);
+  overflow: hidden;
+}
+.point-meter [role=progressbar] span {
+  display: block;
+  height: 100%;
+  background: repeating-linear-gradient(90deg, transparent 0 calc(5% - 2px), #17232a24 calc(5% - 2px) 5%),
+    color-mix(in srgb, var(--point-color) 78%, #26362e);
+}
+.point-meter b, .point-next { font-size: .88rem; }
+.point-next { margin: .25rem 0 1rem; color: var(--ink-soft); }
+.point-actions > button {
+  flex: 1;
+  padding-inline: .25rem;
+  min-height: 44px;
+  font-size: .9rem;
+}
+.point-actions > button::after {
+  content: "";
+  display: inline-block;
+  width: .42em;
+  height: .42em;
+  margin: 0 0 .2em .65em;
+  border-right: 1.5px solid;
+  border-bottom: 1.5px solid;
+  transform: rotate(45deg);
+}
+.point-actions > button[aria-expanded=true] { background: var(--button-bg); color: var(--button-ink); }
+.point-actions > button[aria-expanded=true]::after { transform: rotate(225deg); margin-bottom: 0; }
+.point-grades, .point-history ol {
+  padding: 0;
+  margin: .85rem 0 0;
+  list-style: none;
+  color: var(--ink-soft);
+  font-size: .84rem;
+}
+.point-grades li {
+  display: grid;
+  grid-template-columns: 3.5rem max-content 1fr;
+  align-items: center;
+  gap: .45rem;
+  padding: .5rem;
+  border-bottom: 1px solid var(--line);
+}
+.point-grades li[aria-current] {
+  background: color-mix(in srgb, var(--point-color) 18%, transparent);
+  box-shadow: inset 3px 0 var(--point-color);
+}
+.point-grades li > span:last-child { text-align: right; word-break: keep-all; }
+.point-history li {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: .28rem .55rem;
+  align-items: center;
+  padding: .7rem 0;
+  border-bottom: 1px solid var(--line);
+}
+.point-history strong { color: var(--ink); }
+.point-history b { grid-column: 2; grid-row: 1; font-size: 1rem; }
+.point-history b, .point-history span { text-align: right; }
+.point-history b[data-credit=true] { color: color-mix(in srgb, var(--hope) 65%, var(--ink)); }
+.point-history b[data-credit=false] { color: color-mix(in srgb, var(--danger) 70%, var(--ink)); }
+.point-history button { display: block; margin: .8rem auto 0; min-height: 44px; }
+@media (max-width: 1090px) {
+  .header-profile-link:has(.header-points) { column-gap: .35rem; padding-inline: .45rem; }
+  .header-profile-link:has(.header-points) .header-profile-email,
+  .header-points-full { display: none; }
+  .header-points-short { display: inline; }
+}
+@media (max-width: 760px) {
+  .header-profile-link:has(.header-points) {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    padding-block: .25rem;
+  }
+  .header-profile-link:has(.header-points) .header-profile-name { max-width: 7rem; font-size: .75rem; }
+  .header-points { font-size: .74rem; }
+  .community-post-author:has(.point-badge) { justify-content: flex-start; }
+  .goksorry-room-meta:has(.point-badge) { flex-wrap: wrap; row-gap: .12rem; }
+  .point-grades li { font-size: .78rem; gap: .32rem; padding-inline: .25rem; }
+  .point-history time, .point-history span { font-size: .76rem; }
+  .point-history li[data-long=true] { grid-template-columns: 1fr; }
+  .point-history li[data-long=true] b { grid-column: auto; grid-row: auto; }
+  .point-history li[data-long=true] :is(b, span) { text-align: left; }
+}

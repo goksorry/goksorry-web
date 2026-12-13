@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getRequestId, jsonMessage, logApiError, requireSameOriginMutation } from "@/lib/api-auth";
 import { allowRateLimit } from "@/lib/rate-limit";
+import { readAuthorGrade } from "@/lib/points-server";
 import { normalizeGuestChatNickname } from "@/lib/chat-guest-nickname";
 import {
   GOKSORRY_ROOM_REPLY_MAX_LENGTH,
@@ -120,6 +121,7 @@ export async function POST(request: Request) {
       content: data.content,
       author_kind: data.author_kind,
       author_label: data.author_label,
+      author_grade: await readAuthorGrade(actor.id),
       created_at: data.created_at,
       can_delete: true,
       is_mine: true

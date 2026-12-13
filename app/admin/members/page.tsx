@@ -582,7 +582,7 @@ export default function AdminMembersPage() {
 
                         {confirmWithdraw ? (
                           <p className="error">
-                            이 회원의 프로필, 글/댓글, 신고, 표가 함께 삭제되고 같은 이메일은 7일 동안 재가입할 수 없습니다.
+                            이 회원의 프로필, 포인트 잔액과 거래 내역, 글·댓글, 신고, 표가 함께 삭제됩니다. 같은 계정은 7일 동안 재가입할 수 없습니다.
                           </p>
                         ) : null}
                       </>

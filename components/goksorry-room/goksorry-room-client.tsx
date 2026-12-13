@@ -5,6 +5,7 @@ import { readClientCookieValue, writeClientCookieValue } from "@/lib/browser-per
 import { cleanGuestChatNicknameInput, normalizeGuestChatNickname } from "@/lib/chat-guest-nickname";
 import { CHAT_GUEST_NICKNAME_MAX_LENGTH } from "@/lib/chat-types";
 import { formatKstDateTime } from "@/lib/date-time";
+import { PointBadge } from "@/components/point-badge";
 import {
   GOKSORRY_ROOM_ENTRY_MAX_LENGTH,
   GOKSORRY_ROOM_REPLY_MAX_LENGTH
@@ -62,14 +63,14 @@ const removeRecordKey = (record: Record<string, string>, key: string): Record<st
   return next;
 };
 
-const renderAuthor = (item: Pick<RoomEntry | RoomReply, "author_kind" | "author_label" | "is_mine">) => (
+const renderAuthor = (item: Pick<RoomEntry | RoomReply, "author_kind" | "author_label" | "author_grade" | "is_mine">) => (
   <span className={`goksorry-room-author${item.is_mine ? " goksorry-room-author-mine" : ""}`}>
-    <span className="goksorry-room-author-name">{item.author_label}</span>
+    <span className="goksorry-room-author-name" title={item.author_label}>{item.author_label}</span>
     {item.author_kind === "guest" ? (
       <span className="goksorry-room-guest-marker" aria-label="비회원">
         *
       </span>
-    ) : null}
+    ) : <PointBadge grade={item.author_grade} />}
   </span>
 );
 

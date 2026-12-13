@@ -4,6 +4,7 @@ export type GoksorryRoomReplyPayload = {
   content: string;
   author_kind: "member" | "guest";
   author_label: string;
+  author_grade: number | null;
   created_at: string;
   can_delete: boolean;
   is_mine: boolean;
@@ -14,6 +15,7 @@ export type GoksorryRoomEntryPayload = {
   content: string;
   author_kind: "member" | "guest";
   author_label: string;
+  author_grade: number | null;
   created_at: string;
   reply_count: number;
   can_delete: boolean;

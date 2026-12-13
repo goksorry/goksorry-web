@@ -71,15 +71,18 @@ const clearExpiredWithdrawalHold = async ({
 }): Promise<void> => {
   const service = getServiceSupabaseClient();
 
+  const cutoff = new Date(Date.now() - WITHDRAWAL_REJOIN_COOLDOWN_MS).toISOString();
   if (googleSub) {
-    const { error } = await service.from("withdrawn_accounts").delete().eq("google_sub", normalizeGoogleSub(googleSub));
+    const { error } = await service.from("withdrawn_accounts").delete()
+      .eq("google_sub", normalizeGoogleSub(googleSub)).lte("withdrawn_at", cutoff);
     if (error) {
       console.error("failed to delete expired withdrawn account hold by google_sub", error);
     }
   }
 
   if (email) {
-    const { error } = await service.from("withdrawn_accounts").delete().eq("email", normalizeEmail(email));
+    const { error } = await service.from("withdrawn_accounts").delete()
+      .eq("email", normalizeEmail(email)).lte("withdrawn_at", cutoff);
     if (error) {
       console.error("failed to delete expired withdrawn account hold by email", error);
     }
@@ -114,11 +117,7 @@ export const getWithdrawalHoldUntil = async ({
     }
 
     if (data?.withdrawn_at) {
-      await clearExpiredWithdrawalHold({
-        email: normalizedEmail,
-        googleSub: normalizedGoogleSub
-      });
-      return null;
+      await clearExpiredWithdrawalHold({ googleSub: normalizedGoogleSub });
     }
   }
 
@@ -134,11 +133,7 @@ export const getWithdrawalHoldUntil = async ({
   }
 
   if (data?.withdrawn_at) {
-    await clearExpiredWithdrawalHold({
-      email: normalizedEmail,
-      googleSub: normalizedGoogleSub
-    });
-    return null;
+    await clearExpiredWithdrawalHold({ email: normalizedEmail });
   }
 
   return null;
@@ -146,37 +141,15 @@ export const getWithdrawalHoldUntil = async ({
 
 export const withdrawAccount = async ({
   id,
-  email,
-  googleSub,
   reason
 }: {
   id: string;
-  email: string;
-  googleSub?: string | null;
-  reason?: string | null;
+  reason: "user_requested" | "admin_forced_withdrawal";
 }): Promise<void> => {
-  const service = getServiceSupabaseClient();
-  const normalizedEmail = normalizeEmail(email);
-  const normalizedGoogleSub = googleSub ? normalizeGoogleSub(googleSub) : null;
-  const normalizedReason = String(reason ?? "").replace(/[<>]/g, "").trim() || null;
-
-  const { error: tombstoneError } = await service.from("withdrawn_accounts").upsert(
-    {
-      email: normalizedEmail,
-      google_sub: normalizedGoogleSub,
-      reason: normalizedReason
-    },
-    { onConflict: "email" }
-  );
-
-  if (tombstoneError) {
-    throw new Error(tombstoneError.message);
-  }
-
-  const { error: deleteError } = await service.from("profiles").delete().eq("id", id);
-  if (deleteError) {
-    throw new Error(deleteError.message);
-  }
+  const { error } = await getServiceSupabaseClient().rpc("withdraw_member_account", {
+    p_profile_id: id, p_reason: reason
+  });
+  if (error) throw new Error(error.message);
 };
 
 export const isAdminEmail = (email?: string | null): boolean => {
@@ -337,7 +310,8 @@ const findProfileByColumn = async (
     column === "email" ? query.ilike("email", normalizeEmail(value)) : query.eq(column, column === "google_sub" ? normalizeGoogleSub(value) : value);
   const { data, error } = await scopedQuery.maybeSingle();
 
-  if (error || !data) {
+  // ILIKE also matches wildcards in an email. Never adopt a different identity.
+  if (error || !data || (column === "email" && normalizeEmail(data.email) !== normalizeEmail(value))) {
     return null;
   }
 

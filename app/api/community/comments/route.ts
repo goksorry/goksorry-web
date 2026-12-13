@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getRequestId, jsonMessage, logApiError, requireSameOriginMutation } from "@/lib/api-auth";
 import { allowRateLimit } from "@/lib/rate-limit";
+import { readAuthorGrade } from "@/lib/points-server";
 import { revalidateCommunityPaths } from "@/lib/community-cache";
 import { sanitizePlainText } from "@/lib/plain-text";
 import {
@@ -104,7 +105,8 @@ export async function POST(request: Request) {
       id: data.id,
       content: data.content,
       created_at: data.created_at,
-      author_nickname: profile.nickname
+      author_nickname: profile.nickname,
+      author_grade: await readAuthorGrade(profile.id)
     }
   });
 }

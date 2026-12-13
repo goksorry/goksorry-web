@@ -1,4 +1,5 @@
 import { percent } from "@/lib/world";
+import { POINT_GRADES } from "@/lib/points";
 import { sampleQuality } from "@/lib/sample-quality";
 import { ratioGauge } from "@/lib/world-presentation";
 import { wallPanelLoading, type WallModel, type WallTextPanelId } from "@/lib/world-wall";
@@ -10,7 +11,7 @@ const TITLES: Record<WallTextPanelId, string> = { market: "시장 지수", room:
 /** Community board text: header (2.4 body) + name, index, gauge labels, gauge, status (about 5.2) must fit the board's height. */
 const COMMUNITY_ROWS = 7.6;
 
-export function paintWallPanel(id: WallTextPanelId, canvas: HTMLCanvasElement, model: WallModel, box: BoardBox, style: BoardPaintStyle): void {
+export function paintWallPanel(id: WallTextPanelId, canvas: HTMLCanvasElement, model: WallModel, box: BoardBox, style: BoardPaintStyle, ant?: HTMLImageElement): void {
   const loading = wallPanelLoading(model, id);
   const hint = loading ? "불러오는 중…" : id === "index" ? model.index.time ?? "" : id === "feed" && model.feed.scope ? model.feed.scope
     : id === "communities" ? "커뮤니티를 눌러 근거 보기" : "눌러서 열기";
@@ -87,10 +88,12 @@ export function paintWallPanel(id: WallTextPanelId, canvas: HTMLCanvasElement, m
   }
 
   const rows = id === "feed" ? model.feed.items.map((item) => ({
+    author: "", grade: null,
     text: item.title, meta: [item.source, item.symbol, item.time].filter(Boolean).join(" · "),
     mark: item.label === "bullish" ? HOPE : item.label === "bearish" ? FEAR : "#6f8188"
   })) : model.room.items.map((item) => ({
-    text: item.text, meta: [`${item.author}${item.guest ? "*" : ""}`, item.time, item.replies ? `덧글 ${item.replies}` : ""].filter(Boolean).join(" · "), mark: ""
+    text: item.text, author: `${item.author}${item.guest ? "*" : ""}`, grade: item.grade,
+    meta: [item.time, item.replies ? `덧글 ${item.replies}` : ""].filter(Boolean).join(" · "), mark: ""
   }));
   const state = id === "feed" ? model.feed.state : model.room.state;
   if (!rows.length) { notice(state === "failed" ? "조회 실패 · 눌러서 다시 열기" : id === "feed" ? "최근 6시간 글 없음" : "아직 글이 없습니다"); return; }
@@ -104,7 +107,28 @@ export function paintWallPanel(id: WallTextPanelId, canvas: HTMLCanvasElement, m
     if (row.mark) { ctx.fillStyle = row.mark; ctx.fillRect(pad, y + body * .25, Math.max(2, Math.round(body * .22)), rowH - body * .45); }
     ctx.fillStyle = INK;
     lines.forEach((line, i) => ctx.fillText(line, pad + indent, y + lineH * (i + 1) - body * .32));
-    font(small); ctx.fillStyle = DIM; ctx.fillText(clip(row.meta, w - pad * 2 - indent), pad + indent, y + lines.length * lineH + small * 1.05);
+    const baseline = y + lines.length * lineH + small * 1.05;
+    let x = pad + indent;
+    font(small); ctx.fillStyle = DIM;
+    if (row.author) {
+      const name = clip(row.author, (w - pad * 2) * .44);
+      ctx.fillText(name, x, baseline);
+      x += ctx.measureText(name).width + small * .4;
+      const tier = row.grade && POINT_GRADES[row.grade - 1];
+      if (tier) {
+        const label = `${row.grade}단`, icon = ant ? small : 0;
+        font(small, 700);
+        const width = ctx.measureText(label).width + icon + small * .6;
+        ctx.fillStyle = tier.color;
+        ctx.fillRect(x, baseline - small, width, small * 1.25);
+        if (ant) ctx.drawImage(ant, 126, 11, 139, 232, x + small * .2, baseline - small * .95, small * .7, small * 1.15);
+        ctx.fillStyle = "#17232a";
+        ctx.fillText(label, x + icon + small * .3, baseline);
+        x += width + small * .4;
+        font(small); ctx.fillStyle = DIM;
+      }
+    }
+    ctx.fillText(clip(row.author ? `· ${row.meta}` : row.meta, w - pad - x), x, baseline);
     y += rowH + gap;
     ctx.fillStyle = LINE; ctx.fillRect(pad, y - gap / 2, w - pad * 2, 1);
   }

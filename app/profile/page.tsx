@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { GoogleSignInButton } from "@/components/google-sign-in-button";
 import { ProfileForm } from "@/components/profile-form";
+import { ProfilePoints } from "@/components/profile-points";
 import { getUserFromAuthorization } from "@/lib/auth-server";
 import { getNicknamePolicy } from "@/lib/profile-sync";
 import { buildNoIndexMetadata } from "@/lib/seo";
@@ -34,10 +35,18 @@ export default async function ProfilePage({
     : "닉네임과 계정 상태를 관리할 수 있습니다.";
 
   return (
-    <section className="panel">
+    <section className="panel member-profile">
       <h1>{profileTitle}</h1>
       <p className="muted">{profileDescription}</p>
-      {user.profile_setup_required ? <p className="muted">생성을 취소하려면 우상단 로그아웃 버튼을 누르세요.</p> : null}
+      {user.profile_setup_required ? (
+        <>
+          <p className="point-welcome">
+            <span className="point-ant" aria-hidden="true" />
+            <span>가입을 완료하면 축하 포인트 <strong>1,000P</strong>를 드립니다. 게시판과 곡소리방에는 닉네임 옆에 내공 등급이 표시됩니다.</span>
+          </p>
+          <p className="muted">생성을 취소하려면 우상단 로그아웃 버튼을 누르세요.</p>
+        </>
+      ) : <ProfilePoints />}
       <ProfileForm
         email={user.email}
         initialNickname={user.nickname ?? ""}

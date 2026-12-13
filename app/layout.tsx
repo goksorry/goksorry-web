@@ -3,6 +3,7 @@ import { getServerSession } from "next-auth";
 import { headers } from "next/headers";
 import { Suspense } from "react";
 import "@/app/globals.css";
+import "@/app/points.css";
 import { AnalyticsScripts } from "@/components/analytics-scripts";
 import { ChatDock } from "@/components/chat-dock";
 import { ChatSidebar } from "@/components/chat-sidebar";

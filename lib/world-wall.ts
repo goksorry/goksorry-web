@@ -102,7 +102,7 @@ export type WallModel = {
   index: { state: Loadable; summary: Omit<WorldSummary, "evidence">; dataAt: string | null; time: string | null; status: string; label: string; sampleLimited?: boolean };
   pierrot: { src: string; band: string; label: string };
   market: { state: Loadable; items: { id: string; label: string; value: string; delta: string; tone: string }[] };
-  room: { state: Loadable; items: { id: string; text: string; author: string; guest: boolean; time: string; replies: number }[] };
+  room: { state: Loadable; items: { id: string; text: string; author: string; grade: number | null; guest: boolean; time: string; replies: number }[] };
   feed: { state: Loadable; scope: string; items: { key: string; title: string; label: FeedRow["label"]; source: string; symbol: string; time: string }[] };
   communities: { state: Loadable; items: WallCommunity[] };
 };
@@ -155,6 +155,7 @@ export function buildWallModel(input: {
         state: loadable(input.room),
         items: (input.room.data?.entries ?? []).slice(0, 6).map((entry) => ({
           id: entry.id, text: entry.content.replace(/\s+/g, " ").trim(), author: entry.author_label, guest: entry.author_kind === "guest",
+          grade: entry.author_kind === "member" ? entry.author_grade : null,
           time: clock(entry.created_at) ?? "", replies: entry.reply_count
         }))
       },

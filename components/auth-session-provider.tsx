@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import type { Session } from "next-auth";
 import { SessionProvider } from "next-auth/react";
 import { SessionResumeRefresh } from "@/components/session-resume-refresh";
+import { PointAccountProvider } from "@/components/point-account";
 
 export function AuthSessionProvider({
   children,
@@ -17,7 +18,7 @@ export function AuthSessionProvider({
   return (
     <SessionProvider {...sessionProviderProps} refetchOnWindowFocus refetchInterval={300}>
       <SessionResumeRefresh />
-      {children}
+      <PointAccountProvider>{children}</PointAccountProvider>
     </SessionProvider>
   );
 }

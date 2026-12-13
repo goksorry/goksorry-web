@@ -20,14 +20,17 @@
 - `CHAT_WS_BASE_URL` (optional)
 
 ## Responsibilities
+- [Service concept](docs/service-concept.md) for community sentiment, the ant world and shared member activities. The public 곡소리 지수 and personal 개미의 내공 have independent inputs.
 - Ant world (`/`): full-viewport WebGL room in three scenes (`lib/world.ts` `WORLD_SCENES`): the plaza, whose back wall shows market indices, 곡소리방, Pierrot, 곡소리 지수, feed and the per-community board (panels open detail dialogs); 심리 전장 (hope/fear camps of a stock picked from the mention ranking); 개미극장 (replay). Old `?scene=ecosystem` / `?scene=broadcast` links resolve to battle / plaza (`MERGED_SCENES`)
-- Classic document-style home (`/classic`, 웹 mode; the ant room at `/` is 개미인생 mode)
 - Community MVP (Google OAuth only)
 - Account creation gate at `/profile`
+- Each member uses one [points account](docs/points.md) across the ant world, community and profile. Completed signup grants a single welcome credit. The current balance determines the grade. Only the owner sees the exact balance and history. Board and 곡소리방 posts show the author's current grade. Live chat and ant presence have no grade.
+- Public API documentation covers `GET /api/overview` only. The session-bound `GET /api/profile/points` belongs to the account UI.
 - Editable legal documents via admin (`/admin/policies`)
 - Worker integration APIs:
   - `POST /api/ingest` (idempotent upsert)
   - `POST /api/v1/detector/register` (aggregated snapshot)
+  - `POST /api/v1/analysis/report` (analysis report)
 
 ## Auth and Profile Setup Model
 - Google login creates an authenticated session first.

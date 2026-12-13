@@ -3,6 +3,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { PostCommentsSection } from "@/components/post-comments-section";
 import { PostDetailActions } from "@/components/post-detail-actions";
+import { PointBadge } from "@/components/point-badge";
+import { readAuthorGrades } from "@/lib/points-server";
 import { formatKstDateTime } from "@/lib/date-time";
 import { getCachedCommunityPostDetailData } from "@/lib/community-read";
 import { buildPageMetadata, summarizeText } from "@/lib/seo";
@@ -47,6 +49,7 @@ export default async function PostDetailPage({
   if (!post) {
     notFound();
   }
+  const grades = await readAuthorGrades([post.author_id, ...comments.map((comment) => comment.author_id)]);
 
   return (
     <>
@@ -55,8 +58,12 @@ export default async function PostDetailPage({
           {post.title}{" "}
           {post.board.slug === "notice" && post.is_pinned_notice ? <span className="tag">상단 고정</span> : null}
         </h1>
-        <p className="muted">
-          게시판: /{post.board.slug} | 작성자: {post.author_nickname ?? "알 수 없음"} |{" "}
+        <p className="muted community-post-byline">
+          게시판: /{post.board.slug} | 작성자:{" "}
+          <span className="community-member">
+            <span className="community-author-name" title={post.author_nickname ?? undefined}>{post.author_nickname ?? "알 수 없음"}</span>
+            <PointBadge grade={grades.get(post.author_id)} />
+          </span>{" | "}
           {formatKstDateTime(post.created_at)}
         </p>
         <p style={{ whiteSpace: "pre-wrap" }}>{post.content}</p>
@@ -72,7 +79,9 @@ export default async function PostDetailPage({
         <h2>댓글</h2>
         <PostCommentsSection
           postId={post.id}
-          initialComments={comments}
+          initialComments={comments.map(({ author_id, ...comment }) => ({
+            ...comment, author_grade: grades.get(author_id) ?? null
+          }))}
           errorMessage={commentsError}
         />
       </section>

@@ -169,7 +169,8 @@ body:has(.world-page .world-modal-backdrop) .cookie-consent-banner { visibility:
 .world-wall-market { grid-template-columns:repeat(2,minmax(0,1fr)); }
 .world-wall-market li { display:grid; gap:2px; font-size:13px; color:#a9b7bd; }.world-wall-market strong { color:#ece6d8; font-size:17px; }.world-wall-market em { font-style:normal; }
 .world-wall-market li[data-tone=up] em { color:var(--change-up,#e0705f); }.world-wall-market li[data-tone=down] em { color:var(--change-down,#6fa3e0); }
-.world-wall-list li { padding-bottom:8px; border-bottom:1px solid #34464d; }.world-wall-list p { margin:0 0 3px; font-size:14px; line-height:1.5; color:#ece6d8; overflow-wrap:anywhere; }.world-wall-list span { font-size:12px; color:#a9b7bd; }
+.world-wall-list li { padding-bottom:8px; border-bottom:1px solid #34464d; }.world-wall-list p { margin:0 0 3px; font-size:14px; line-height:1.5; color:#ece6d8; overflow-wrap:anywhere; }.world-wall-list li > span { font-size:12px; color:#a9b7bd; overflow-wrap:anywhere; }
+.world-wall-list .point-badge { margin-left:4px; }
 .world-wall-list li[data-label=bullish] { border-left:3px solid #c3bf88; padding-left:8px; }.world-wall-list li[data-label=bearish] { border-left:3px solid #de9d87; padding-left:8px; }
 /* No WebGL (reduced motion, failure, loading): the same sections become readable cards. */
 .hd2d-stage[data-static] .world-wall-dom { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); grid-template-rows:minmax(0,1fr) minmax(0,1.1fr); grid-template-areas:"market pierrot feed" "room index communities"; gap:12px; padding:12px 16px calc(var(--hud-nav-h) + 16px); pointer-events:auto; }
@@ -230,10 +231,15 @@ body:has(.world-page .world-modal-backdrop) .world-page > .policy-change-banner 
 @media(max-width:959px) {
   .world-topbar { gap:6px; padding:0 max(8px,env(safe-area-inset-right)) 0 max(8px,env(safe-area-inset-left)); }.world-topbar .world-brand { gap:4px; }.world-topbar .world-brand-mark { width:20px; height:25px; }.world-brand-logo { height:26px; }
   .world-hud-actions { gap:4px; }.world-hud-actions button { min-height:44px; padding:6px 8px; font-size:13px; }.world-menu-button .world-menu-label { display:none; }.world-menu-button span + span { margin-left:0; }
-  /* Phone bar: login is the Google mark alone; a member shows a profile glyph (the link keeps its "내 프로필" name) and the sign-out door. */
+  /* The compact grade and balance replace the profile glyph for completed members. */
   .world-account :is(.header-login-button,.header-auth-shell,.header-auth-signout) { min-height:44px; }
   .world-account .header-login-button { padding:0 10px; }.world-account .header-login-button .header-auth-emoji { display:none; }
-  .world-account .header-profile-link { padding:0 7px; }.world-account .header-profile-name { display:none; }.world-account .header-profile-link::before { content:"👤"; font-size:15px; line-height:1; }
+  .world-account .header-profile-link { padding:0 7px; }.world-account .header-profile-name { display:none; }.world-account .header-profile-link:not(:has(.header-points))::before { content:"👤"; font-size:15px; line-height:1; }
+  .world-account:has(.header-points) { flex:none; }
+  .world-account .header-profile-link:has(.header-points) { display:flex; padding:0 4px; }
+  .world-account .header-points { flex-direction:column; gap:1px; font-size:12px; }
+  .world-account .header-points-full { display:none; }
+  .world-account .header-points-short { display:block; }
   .world-account .header-auth-signout { min-width:32px; padding:0 7px; }
   .world-live-badge time { display:none; }
 }
@@ -241,6 +247,21 @@ body:has(.world-page .world-modal-backdrop) .world-page > .policy-change-banner 
 
 /* Narrow phones: a slightly smaller logo and tighter shortcuts keep the account on the bar. */
 @media(max-width:379px) { .world-brand-logo { height:22px; }.world-topbar .world-brand-mark { width:18px; height:22px; }.world-hud-actions { gap:3px; }.world-hud-actions button { padding:6px 6px; } }
+@media(max-width:430px) {
+  .world-topbar:has(.header-points) { gap:4px; padding-inline:max(5px,env(safe-area-inset-left)) max(5px,env(safe-area-inset-right)); }
+  .world-topbar:has(.header-points) .world-hud-actions { gap:3px; }
+  .world-topbar:has(.header-points) .world-hud-actions button { padding-inline:5px; }
+  .world-topbar:has(.header-points) .world-brand-logo { height:22px; }
+}
+@media(max-width:379px) {
+  .world-topbar:has(.header-points) .world-brand-mark { display:none; }
+}
+@media(max-width:359px) {
+  .world-topbar:has(.header-points) { gap:3px; padding-inline:3px; }
+  .world-topbar:has(.header-points) .world-hud-actions button { padding-inline:3px; }
+  .world-topbar:has(.header-points) .world-brand-logo { height:18px; }
+  .world-topbar:has(.header-points) .header-points { font-size:11px; }
+}
 
 /* Feed dialog: a removable chip for a ?stock= scope, then the four sources in one row. */
 .world-panel-body .feed-scope-controls { display:grid; gap:8px; }

@@ -12,6 +12,7 @@ import type {
   GoksorryRoomReplyPayload
 } from "@/lib/goksorry-room-types";
 import { getServiceSupabaseClient } from "@/lib/supabase/service";
+import { readAuthorGrades } from "@/lib/points-server";
 
 type GoksorryRoomActor = Awaited<ReturnType<typeof resolveExistingGoksorryRoomActor>>["actor"];
 type GoksorryRoomUser = Awaited<ReturnType<typeof resolveExistingGoksorryRoomActor>>["user"];
@@ -53,12 +54,16 @@ const getItemOwnership = (actor: GoksorryRoomActor, item: any) => {
   };
 };
 
-const mapReply = (reply: any, actor: GoksorryRoomActor): GoksorryRoomReplyPayload => ({
+const memberId = (item: { author_kind: string; author_id: string | null }) =>
+  item.author_kind === "member" ? item.author_id : null;
+
+const mapReply = (reply: any, actor: GoksorryRoomActor, grades: Map<string, number>): GoksorryRoomReplyPayload => ({
   id: String(reply.id),
   entry_id: String(reply.entry_id),
   content: String(reply.content),
   author_kind: reply.author_kind === "member" ? "member" : "guest",
   author_label: String(reply.author_label ?? "익명"),
+  author_grade: grades.get(memberId(reply) ?? "") ?? null,
   created_at: String(reply.created_at),
   ...getItemOwnership(actor, reply)
 });
@@ -67,16 +72,17 @@ const mapEntry = (
   entry: any,
   actor: GoksorryRoomActor,
   replyCount: number,
-  replies: GoksorryRoomReplyPayload[] = []
+  grades: Map<string, number>
 ): GoksorryRoomEntryPayload => ({
   id: String(entry.id),
   content: String(entry.content),
   author_kind: entry.author_kind === "member" ? "member" : "guest",
   author_label: String(entry.author_label ?? "익명"),
+  author_grade: grades.get(memberId(entry) ?? "") ?? null,
   created_at: String(entry.created_at),
   reply_count: replyCount,
   ...getItemOwnership(actor, entry),
-  replies
+  replies: []
 });
 
 const countRepliesByEntryId = async (entryIds: string[]): Promise<Map<string, number>> => {
@@ -191,8 +197,9 @@ export const readGoksorryRoomEntries = async ({
     };
   }
 
+  const grades = await readAuthorGrades(entries.map(memberId));
   const mappedEntries = entries.map((entry: any) =>
-    mapEntry(entry, actor, replyCounts?.get(String(entry.id)) ?? Number(entry.reply_count ?? 0), [])
+    mapEntry(entry, actor, replyCounts?.get(String(entry.id)) ?? Number(entry.reply_count ?? 0), grades)
   );
   const lastEntry = mappedEntries[mappedEntries.length - 1];
 
@@ -230,8 +237,9 @@ export const readGoksorryRoomReplies = async ({
     };
   }
 
+  const grades = await readAuthorGrades((data ?? []).map(memberId));
   return {
-    replies: (data ?? []).map((reply: any) => mapReply(reply, actor)),
+    replies: (data ?? []).map((reply: any) => mapReply(reply, actor, grades)),
     error: null
   };
 };

@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type MouseEvent } from "react";
 import { CommentForm, type CreatedCommentPayload } from "@/components/comment-form";
 import { ReportForm } from "@/components/report-form";
+import { PointBadge } from "@/components/point-badge";
 import { formatKstDateTime } from "@/lib/date-time";
 import { useSessionSnapshot } from "@/components/use-session-snapshot";
 
@@ -198,7 +199,12 @@ export function PostCommentsSection({
             </p>
             <div className="community-comment-footer">
               <p className="muted community-comment-meta">
-                작성자 {comment.author_nickname ?? "알 수 없음"} · {formatKstDateTime(comment.created_at)}
+                작성자{" "}
+                <span className="community-member">
+                  <span className="community-author-name" title={comment.author_nickname ?? undefined}>{comment.author_nickname ?? "알 수 없음"}</span>
+                  <PointBadge grade={comment.author_grade} />
+                </span>
+                {" · "}{formatKstDateTime(comment.created_at)}
                 {" · "}
                 <a
                   href={`#comment-${comment.id}`}

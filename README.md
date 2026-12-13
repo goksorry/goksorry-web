@@ -1,10 +1,24 @@
 # goksorry-web
 
-곡소리닷컴 웹 앱입니다. Next.js App Router 기반으로 피드, 게시판, 곡소리방, 관리자 화면, 공개 곡소리 지수 API, 정책 문서 화면을 제공합니다.
+곡소리닷컴은 주식 커뮤니티의 분위기를 읽고, 서로의 곡소리에 공감하고, 내 개미를 키우며 노는 곳입니다. Next.js App Router와 Supabase로 두 가지 화면과 하나의 회원 계정을 제공합니다.
+
+**곡소리 지수**는 커뮤니티 분위기를 보여 줍니다. **포인트(P)**는 사이트의 여러 놀이에서 함께 모으고 쓰도록 설계했습니다. **개미의 내공**은 지금 가진 포인트에 따라 1~20단 사이에서 오르내립니다. 개인의 포인트와 등급은 지수나 표본에 영향을 주지 않습니다.
+
+## 문서 길잡이
+
+| 궁금한 내용 | 문서 |
+| --- | --- |
+| 서비스의 방향, 현재 구현한 범위와 앞으로의 놀이 후보 | [곡소리닷컴의 서비스 컨셉](docs/service-concept.md) |
+| 가입 축하, 20개 등급, 거래 처리, 공개 범위, 도입 순서 | [포인트와 개미의 내공](docs/points.md) |
+| 지수·출처와 피드의 차이, 광장과 상세 창의 데이터 경로 | [홈과 피드](docs/sentiment-home.md) |
+| 광장·심리 전장·개미극장, 접속자와 기록 | [개미인생](docs/ant-world.md) · [HD-2D 아트](docs/ant-world-hd2d-art.md) |
+| 회원 탈퇴, 수집과 보관, DB 변경 | [데이터 보관](docs/data-retention.md) · [외부 콘텐츠 범위](docs/community-content-scope.md) · [DB](db/README.md) |
 
 ## 주요 기능
 
-- 메타버스 홈 `/`: 기존 5단계 주식 삐에로·광장(커뮤니티 현황 포함)·심리 전장(종목 언급 순위로 종목 선택)·개미극장. 피드는 기본 좌우 비교, 통합 보기 전환 지원. `/analysis`는 홈으로 이동.
+- 개미인생 메타버스 `/`에서 5단계 주식 삐에로와 픽셀 개미를 만나고 광장·심리 전장·개미극장을 탐색합니다. 기존 `/analysis`와 `/classic` 링크는 종목과 출처를 유지해 홈으로 이동합니다.
+- 광장 상단의 지수와 출처 버튼으로 상세 창을 엽니다. 출처 목록에서 공포·희망 좌우 비교와 통합 보기를 전환할 수 있습니다.
+- 회원별 포인트와 거래 내역은 개미인생과 프로필에서 공유합니다. 1,000P 가입 축하 지급과 내공 배지까지 구현했습니다. 예측 놀이, 출석 보상, 꾸미기 등은 후속 기획 후보입니다.
 - 자체 게시판 `/community`
 - 곡소리방 `/goksorry-room`
 - 공개 곡소리 지수 API `/api/overview`
@@ -20,36 +34,28 @@
 - `profile_setup_required = true` 상태에서는 아직 회원 가입이 완료되지 않은 상태입니다.
 - 이 상태에서는 게시판 쓰기, 신고, 채팅 참여, 관리자 기능이 차단됩니다.
 - 이 상태에서는 헤더의 `채팅` 탭과 우하단 채팅 독 버튼도 숨깁니다.
-- 유저에게 제공되는 API 문서는 공개 곡소리 지수 endpoint 1개만 노출합니다.
+- 가입 완료와 최초 포인트 지급은 같은 DB 트랜잭션에서 처리합니다. 가입 전에는 계좌와 배지가 없습니다. 상단과 프로필에서 본인의 잔액을 확인할 수 있습니다.
+- 게시판과 곡소리방의 글·댓글에는 기존 작성물을 포함해 조회 시점의 등급만 표시합니다. 등급표를 통해 잔액 구간은 유추할 수 있습니다. 비회원과 실시간 채팅에는 배지를 표시하지 않습니다.
 
 ## 쿠키 동의 / 브라우저 저장 규칙
 
 - 모든 신규 쿠키, `localStorage` 기반 기능은 먼저 [`lib/persistence-registry.ts`](./lib/persistence-registry.ts)에 등록해야 합니다.
 - 브라우저 저장 접근은 직접 `document.cookie` / `window.localStorage`를 쓰지 말고 [`lib/browser-persistence.ts`](./lib/browser-persistence.ts)를 통합니다.
 - 카테고리는 `essential` 과 `analytics` 두 가지입니다.
-- `essential` 에는 쿠키 동의 상태, 테마, 예쁜말 필터, 비회원 채팅 세션 및 닉네임, 곡소리방 비회원 작성자 세션 같은 서비스 동작용 저장이 들어갑니다.
+- `essential` 에는 쿠키 동의 상태, 개미 색상과 효과음, 등락률 색상, 비회원 채팅 세션 및 닉네임, 곡소리방 비회원 작성자 세션 같은 서비스 동작용 저장이 들어갑니다.
 - `analytics` 는 Google Analytics 같은 방문 통계용 저장만 사용하며, 이용자가 `모두 허용`을 선택한 경우에만 활성화합니다.
 - 이용자에게 쿠키 선택을 다시 열어야 할 때는 [`components/cookie-consent-button.tsx`](./components/cookie-consent-button.tsx) 또는 [`components/cookie-consent-provider.tsx`](./components/cookie-consent-provider.tsx)의 `openConsentSettings`를 사용합니다.
 - NextAuth가 관리하는 로그인/보안 쿠키는 필수 쿠키로 취급합니다.
 
-## 테마
+## 개미인생 설정
 
-- 테마 선택은 `goksorry-theme` localStorage에 저장합니다.
-- URL 쿼리 `?theme=vscode-dark`처럼 지정하면 저장값보다 우선 적용합니다.
-- 모든 테마는 `light`, `dark`, `system` 톤을 지원합니다. `system`은 기기 다크/라이트 설정에 맞춰 같은 테마의 실제 톤을 적용합니다.
-- 지원 테마는 `light`, `dark`, `system`, `excel-*`, `docs-*`, `vscode-*` 입니다.
-- 홈은 월드 전용 전체 화면 shell이며 HUD·오버레이에 선택한 테마 색상을 적용합니다. 테마·예쁜말·로그인·출처·정책은 월드 메뉴에서 접근합니다.
-- 다른 페이지는 기본 테마의 기존 레이아웃과 컨셉 테마의 프로그램형 shell을 유지합니다.
-
-## 홈과 데이터 계약
-
-홈 읽기 경로와 검증은 [메타버스 홈·피드 문서](./docs/sentiment-home.md)를 참고하세요. 기존 WorldFrame v1과 기록 API 계약은 [데이터 문서](./docs/ant-world.md)에 유지됩니다.
+로그인과 프로필은 상단 계정 영역에서 엽니다. 메뉴에서 개미 색상, 감정 표현, 효과음, 등락률 색상과 출처·정책을 확인합니다. 등락률 색상 설정은 가격과 지수의 상승·하락 표시에만 적용합니다.
 
 ## 환경 변수
 
 기본 예시는 [`.env.example`](./.env.example) 에 있습니다.
 
-필수:
+다음 값이 필요합니다.
 
 - `SUPABASE_URL` (서버 전용, 기존 `NEXT_PUBLIC_SUPABASE_URL`은 마이그레이션 기간에만 fallback 지원)
 - `SUPABASE_SERVICE_ROLE_KEY`
@@ -61,7 +67,7 @@
 
 Vercel에서는 Production과 Preview에 각각 해당 환경용 값을 설정합니다. Preview에 production `SUPABASE_SERVICE_ROLE_KEY`를 복제하지 않습니다.
 
-선택:
+다음 값은 선택 사항입니다.
 
 - `DEFAULT_TIMEZONE`
 - `CHAT_TOKEN_SECRET`
@@ -87,7 +93,7 @@ npm run dev
 npm run test:e2e
 ```
 
-기본 개발 주소는 `http://localhost:3000`입니다.
+기본 개발 주소는 `http://localhost:3000`입니다. 가입·거래·등급과 화면 검증에는 [포인트 로컬 검증](docs/points.md#로컬-검증)의 임시 PostgreSQL과 `npm run test:points`를 사용합니다.
 
 ## DB / Migration Workflow
 
@@ -97,6 +103,7 @@ npm run test:e2e
 - CLI 적용 경로는 `supabase/migrations` 입니다.
 - 리포의 숫자 기반 SQL 히스토리는 `db/migrations` 에 함께 유지합니다.
 - 장기 스키마 기준 파일은 `db/schema.sql` 입니다.
+- 기존 서비스에 포인트를 처음 도입할 때는 [공지와 적용 순서](docs/points.md#공지와-적용-순서)에 따라 037과 038을 나눠 적용합니다.
 
 ## 실시간 채팅 메모
 
@@ -104,22 +111,18 @@ npm run test:e2e
 - 웹 앱은 `POST /api/chat/session` 에서 member/guest 세션을 발급합니다.
 - 계정 생성 전 상태(`profile_setup_required = true`)에서는 채팅 진입 UI를 숨깁니다.
 - 실시간 WebSocket 허브는 별도 Cloudflare Worker/Durable Object를 전제로 합니다.
-- 메시지는 영구 저장하지 않고 최근 30개만 유지하는 전제입니다.
+- 최근 7일 이내의 메시지를 최대 30개까지 유지합니다. 광장과 심리 전장에서는 같은 장면·방에 있는 접속자의 위치도 공유합니다. 메시지와 위치 공유에 등급, 잔액, 거래 내역을 싣지 않습니다.
 
 ## API 요약
 
-### Detector write API
+### 공개 곡소리 지수
 
-- `POST /api/ingest`
-- `POST /api/v1/detector/register`
+외부 개발자에게 문서화하는 API는 `GET /api/overview` 하나입니다. `/docs`, `/docs.txt`, `/openapi.json`의 응답 설명은 `goksorry_index`, `generated_at`, `ttl_sec` 세 필드로 한정합니다. `goksorry_index`는 0~10 사이의 표시용 점수이며 높을수록 곡소리가 큽니다.
 
-### Public Goksorry Index API
+### 회원 본인의 포인트
 
-- `GET /api/overview`
+[`GET /api/profile/points`](docs/points.md#회원-조회와-공개-등급)는 로그인한 가입 완료 회원의 잔액과 등급, 최근 거래를 반환합니다. 상단의 `?summary=1` 조회와 프로필 조회 모두 개인 전용이며 응답을 캐시하지 않습니다. 포인트 변경은 서버에서 처리합니다.
 
-메모:
+### 수집 워커
 
-- 유저에게 제공되는 공개 API는 이 endpoint 하나입니다.
-- 응답은 `goksorry_index`, `generated_at`, `ttl_sec` 만 포함합니다.
-- `goksorry_index`는 0..10 표시용 점수이며 높을수록 절망/곡소리입니다.
-- 홈 화면과 내부 운영 route는 별도 내부 JSON 구조를 계속 사용합니다.
+워커는 `DETECTOR_WRITE_TOKEN`을 사용해 `POST /api/ingest`로 허용된 제목·링크, `POST /api/v1/detector/register`로 집계와 상태, `POST /api/v1/analysis/report`로 분석 리포트를 전송합니다. 이 요청은 회원 포인트를 변경하지 않습니다.

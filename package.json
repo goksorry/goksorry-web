@@ -9,6 +9,7 @@
     "build": "next build",
     "start": "next start",
     "test:e2e": "playwright test",
+    "test:points": "bash tests/points-postgres.sh --browser",
     "test:world": "playwright test --config playwright.world.config.ts"
   },
   "dependencies": {

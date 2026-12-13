@@ -1,15 +1,8 @@
 import Link from "next/link";
+import { PointBadge } from "@/components/point-badge";
 import { formatKstDateTime } from "@/lib/date-time";
-
-type CommunityPostListItem = {
-  id: string;
-  href: string;
-  title: string;
-  createdAt: string | null;
-  authorNickname: string | null;
-  commentCount: number;
-  boardLabel?: string | null;
-};
+import type { CommunityPostListItem } from "@/lib/community-read";
+import { readAuthorGrades } from "@/lib/points-server";
 
 type CommunityPostListProps = {
   posts: CommunityPostListItem[];
@@ -22,7 +15,7 @@ const normalizeBoardLabel = (value: string | null | undefined): string => {
   return label || "알 수 없는 게시판";
 };
 
-export function CommunityPostList({
+export async function CommunityPostList({
   posts,
   emptyMessage,
   showBoardName = false
@@ -30,6 +23,7 @@ export function CommunityPostList({
   if (posts.length === 0) {
     return <p className="muted">{emptyMessage}</p>;
   }
+  const grades = await readAuthorGrades(posts.map((post) => post.authorId));
 
   return (
     <div className="community-post-list">
@@ -61,7 +55,10 @@ export function CommunityPostList({
               <span className="community-post-separator community-post-separator-author" aria-hidden="true">
                 |
               </span>
-              <span className="community-post-author">{post.authorNickname ?? "알 수 없음"}</span>
+              <span className="community-post-author">
+                <span className="community-author-name" title={post.authorNickname ?? undefined}>{post.authorNickname ?? "알 수 없음"}</span>
+                <PointBadge grade={grades.get(post.authorId)} />
+              </span>
               <span className="community-post-separator community-post-separator-time" aria-hidden="true">
                 |
               </span>
