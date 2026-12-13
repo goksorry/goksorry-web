@@ -112,7 +112,7 @@ test("only a completed member can read or place entries, and the server enforces
   expect(JSON.stringify(after)).not.toMatch(/profile|request_key|4000-8000/);
 });
 
-test("a member enters from the top bar in three choices and sees the result after settlement", async ({ page }) => {
+test("a member enters from the top bar without the dialog changing size and sees the result after settlement", async ({ page }) => {
   await login(page, player);
   await openWorld(page);
   const toggle = page.getByRole("button", { name: /^업다운/ });
@@ -120,24 +120,35 @@ test("a member enters from the top bar in three choices and sees the result afte
   await toggle.click();
   const dialog = page.getByRole("dialog", { name: "주가 업다운" });
   await expect(dialog.locator(".updown-balance")).toContainText("1,000P");
-  await expect(dialog.locator(".updown-balance")).toContainText("한 번에 10P~200P");
   await expect(dialog.locator(".updown-row")).toHaveCount(4);
   const kosdaq = dialog.locator(".updown-row", { has: page.getByRole("heading", { name: "코스닥" }) });
   await expect(kosdaq.locator(".updown-when")).toContainText("남음");
-  await expect(kosdaq.locator(".updown-stake")).toHaveCount(0);
-
-  await kosdaq.getByRole("button", { name: "상승" }).click();
-  const stakes = kosdaq.getByRole("group", { name: "코스닥 참여 포인트" });
+  const stakes = dialog.getByRole("group", { name: "한 번에 걸 포인트" });
   await expect(stakes.getByRole("button")).toHaveText(["최소10P", "5%50P", "10%100P", "최대200P"]);
   await expect(stakes.getByRole("button", { name: "최소" })).toHaveAttribute("aria-pressed", "true");
-  await expect(kosdaq.locator(".updown-hint")).toContainText("변경하거나 취소할 수 없어요");
+  await expect(dialog.locator(".updown-hint")).toContainText("변경하거나 취소할 수 없어요");
+  // Choosing an amount, arming a side and entering never move or resize anything.
+  const layout = () => dialog.evaluate((node) => [node.getBoundingClientRect(), ...[...node.querySelectorAll(".updown-row")]
+    .map((row) => row.getBoundingClientRect())].map((box) => [box.x, box.y, box.width, box.height].map(Math.round).join()).join(" "));
+  const before = await layout();
   await stakes.getByRole("button", { name: "최대" }).click();
-  await kosdaq.getByRole("button", { name: "200P 걸고 상승에 참여" }).click();
+  await kosdaq.getByRole("button", { name: "상승" }).click();
+  const confirm = kosdaq.getByRole("button", { name: "상승에 200P 확정" });
+  await expect(confirm).toBeVisible();
+  await expect(kosdaq.getByRole("button", { name: "하락" })).toBeVisible();
+  expect(await layout()).toBe(before);
+  // The other side takes over the armed state. Nothing is entered until the second press.
+  await kosdaq.getByRole("button", { name: "하락" }).click();
+  await expect(kosdaq.getByRole("button", { name: "하락에 200P 확정" })).toBeVisible();
+  await expect(confirm).toHaveCount(0);
+  await kosdaq.getByRole("button", { name: "상승" }).click();
+  await confirm.click();
   await expect(kosdaq.locator(".updown-mine")).toContainText("▲ 상승에 200P");
   await expect(kosdaq.locator(".updown-when")).toContainText("참여 완료");
   await expect(kosdaq.getByRole("button")).toHaveCount(0);
   await expect(dialog.locator(".updown-balance")).toContainText("800P");
-  await expect(dialog.locator(".updown-balance")).toContainText("한 번에 10P~160P");
+  await expect(stakes.getByRole("button")).toHaveText(["최소10P", "5%40P", "10%80P", "최대160P"]);
+  expect(await layout()).toBe(before);
   await dialog.getByRole("button", { name: "주가 업다운 닫기" }).click();
   await expect(toggle.locator("i")).toHaveText("3");
   await expect(page.locator(".world-account .header-points")).toContainText("800P");
@@ -152,15 +163,16 @@ test("a member enters from the top bar in three choices and sees the result afte
   await expect(page.locator(".world-account .header-points")).toContainText("1,200P");
 
   // A loss and a refund on the following rounds, then the history page names each change.
+  await stakes.getByRole("button", { name: "최소" }).click();
   await kosdaq.getByRole("button", { name: "하락" }).click();
-  await kosdaq.getByRole("button", { name: "10P 걸고 하락에 참여" }).click();
+  await kosdaq.getByRole("button", { name: "하락에 10P 확정" }).click();
   await expect(kosdaq.locator(".updown-mine")).toContainText("▼ 하락에 10P");
   expect(settle(player, "kosdaq", 20, 700, 701)).toBe("settled");
   await dialog.getByRole("button", { name: "주가 업다운 닫기" }).click();
   await toggle.click();
   await expect(kosdaq.locator(".updown-result")).toHaveText(/실패 · −10P/);
   await kosdaq.getByRole("button", { name: "상승" }).click();
-  await kosdaq.getByRole("button", { name: "10P 걸고 상승에 참여" }).click();
+  await kosdaq.getByRole("button", { name: "상승에 10P 확정" }).click();
   await expect(kosdaq.locator(".updown-mine")).toBeVisible();
   expect(settle(player, "kosdaq", 10, 700, 700)).toBe("cancelled");
   await page.goto("/profile/points");
@@ -210,10 +222,10 @@ test("guests see the rules, and a member below 100P is topped up once a day on a
 
   // Spending below the floor again the same day shows that the relief is used.
   const row = dialog.locator(".updown-row").first();
+  await expect(dialog.getByRole("group", { name: "한 번에 걸 포인트" }).getByRole("button")).toHaveText(["최소10P", "최대20P"]);
+  await dialog.getByRole("button", { name: "최대" }).click();
   await row.getByRole("button", { name: "상승" }).click();
-  await expect(row.getByRole("group", { name: "코스피 참여 포인트" }).getByRole("button")).toHaveText(["최소10P", "최대20P"]);
-  await row.getByRole("button", { name: "최대" }).click();
-  await row.getByRole("button", { name: "20P 걸고 상승에 참여" }).click();
+  await row.getByRole("button", { name: "상승에 20P 확정" }).click();
   await expect(dialog.locator(".updown-balance")).toContainText("80P");
   await expect(dialog.locator(".updown-relief")).toContainText("오늘의 빈손 구제는 이미 받았어요");
   await expect(dialog.getByRole("button", { name: /받기/ })).toHaveCount(0);

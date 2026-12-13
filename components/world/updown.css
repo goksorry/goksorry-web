@@ -6,7 +6,6 @@
 .updown-gate a,.updown-relief button,.updown-status button { display:inline-flex; align-items:center; min-height:44px; padding:0 16px; border:1px solid var(--button-line); border-radius:6px; background:var(--button-bg); color:var(--button-ink); text-decoration:none; }
 .updown-balance { display:flex; flex-wrap:wrap; align-items:baseline; gap:6px 10px; color:var(--muted); }
 .updown-balance strong { color:var(--gold); font-size:20px; letter-spacing:-.03em; }
-.updown-balance span { margin-left:auto; font-size:13px; }
 .updown-list { display:grid; gap:10px; margin:0; padding:0; list-style:none; }
 .updown-row { display:grid; gap:8px; padding:12px 14px; border:1px solid var(--line); border-radius:8px; background:var(--panel-soft); }
 .updown-row-head { display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 10px; }
@@ -15,15 +14,17 @@
 .updown-when { margin-left:auto; color:var(--muted); font-size:13px; white-space:nowrap; }
 .updown-sides { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
 .world-root .updown-sides button,.world-root .updown-stake [role=group] button { border:1px solid var(--button-line); border-radius:6px; background:var(--panel-elevated); color:var(--ink); }
-.updown-sides button { display:flex; justify-content:center; align-items:center; gap:8px; font-weight:700; font-size:15px; }
-.world-root .updown :is(.updown-sides,.updown-stake [role=group]) button[aria-pressed=true] { border-color:var(--gold); background:#3a3222; color:var(--gold); }
+.updown-sides button { display:flex; justify-content:center; align-items:center; gap:8px; padding:0 6px; font-weight:700; font-size:15px; line-height:1.2; }
+.updown-slot { display:flex; align-items:center; min-height:44px; color:var(--muted); font-size:14px; line-height:1.4; }
+.world-root .updown-stake [role=group] button[aria-pressed=true] { border-color:var(--gold); background:#3a3222; color:var(--gold); }
+.world-root .updown-sides button[data-armed] { border-color:#ffdf9f; background:#f1c36d; color:#2c1d06; font-weight:800; }
 .updown-stake { display:grid; gap:8px; }
+.updown-stake h3 { margin:0; font-size:13px; font-weight:400; color:var(--muted); }
 .updown-stake [role=group] { display:grid; grid-template-columns:repeat(auto-fit,minmax(72px,1fr)); gap:6px; }
 .updown-stake [role=group] button { display:grid; gap:1px; padding:5px 4px; font-size:14px; overflow-wrap:anywhere; }
 .updown-stake [role=group] button span { font-size:11px; color:var(--muted); }
-.world-root .updown-submit { border:1px solid #ffdf9f; border-radius:6px; background:#f1c36d; color:#2c1d06; font-weight:800; padding:0 12px; overflow-wrap:anywhere; }
 .updown-hint,.updown-line { color:var(--muted); font-size:13px; line-height:1.5; }
-.updown-mine { color:var(--ink-soft); font-size:14px; }
+.updown-mine { display:block; align-content:center; color:var(--ink-soft); }
 .updown-mine b { color:var(--gold); }
 .updown-result[data-status=won] { color:var(--gold); }
 .updown-error { color:#ffb4a6; font-size:13px; }

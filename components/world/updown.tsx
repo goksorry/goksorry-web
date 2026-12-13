@@ -7,8 +7,7 @@ import { GoogleSignInButton } from "@/components/google-sign-in-button";
 import { usePointAccount } from "@/components/point-account";
 import { formatPoints } from "@/lib/points";
 import {
-  maxUpdownStake, updownStakeOptions, UPDOWN_MIN_STAKE,
-  type UpdownEntry, type UpdownSide, type UpdownState, type UpdownTargetState
+  updownStakeOptions, UPDOWN_MIN_STAKE, type UpdownEntry, type UpdownSide, type UpdownState, type UpdownTargetState
 } from "@/lib/updown";
 import { WorldPanel, type PanelOrigin } from "./world-panel";
 import "./updown.css";
@@ -98,26 +97,33 @@ function resultText(entry: UpdownEntry) {
   return `${day} 환불 · ${formatPoints(entry.payout)}P 돌려받음`;
 }
 
-function TargetRow({ target, balance, now, act }: {
-  target: UpdownTargetState; balance: string; now: number; act: (body: UpdownAction) => Promise<string | null>;
+// The row never changes size: the first press arms a side in place, the second
+// confirms it, and the entry replaces the two buttons in the same box.
+function TargetRow({ target, stake, now, act }: {
+  target: UpdownTargetState; stake: string | null; now: number; act: (body: UpdownAction) => Promise<string | null>;
 }) {
-  const options = updownStakeOptions(balance);
-  const [side, setSide] = useState<UpdownSide | null>(null);
-  const [choice, setChoice] = useState("최소");
+  const [armed, setArmed] = useState<UpdownSide | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const { round, entry } = target;
-  const selected = options.find((option) => option.label === choice) ?? options[0];
   const heading = `updown-${target.id}`;
+  // An armed side that is left alone, or whose amount changes, goes back to rest.
+  useEffect(() => {
+    if (!armed || busy) return;
+    const timer = window.setTimeout(() => setArmed(null), 6000);
+    return () => window.clearTimeout(timer);
+  }, [armed, busy]);
+  useEffect(() => setArmed(null), [stake]);
 
-  const submit = async () => {
-    if (!round || !side || !selected) return;
-    setBusy(true);
+  const press = async (side: UpdownSide) => {
     setError("");
-    const message = await act({ round_id: round.id, side, stake: selected.stake });
+    if (!round || !stake) return;
+    if (armed !== side) { setArmed(side); return; }
+    setBusy(true);
+    const message = await act({ round_id: round.id, side, stake });
     setBusy(false);
+    setArmed(null);
     if (message) setError(message);
-    else setSide(null);
   };
 
   return <li className="updown-row" aria-labelledby={heading}>
@@ -126,32 +132,19 @@ function TargetRow({ target, balance, now, act }: {
       {target.streak >= 2 && <span className="updown-streak">{target.streak}연속 적중 중</span>}
       {round && <span className="updown-when">{dayLabel(round.round_date)} 종가 · {entry ? "참여 완료" : remaining(round.closes_at, now)}</span>}
     </div>
-    {!round ? <p className="updown-line">열린 회차가 없습니다.</p>
-      : entry ? <p className="updown-line updown-mine"><b data-side={entry.side}>{SIDE[entry.side].mark} {SIDE[entry.side].label}</b>에 {formatPoints(entry.stake)}P · {timeLabel(entry.settles_at)} 이후 결과</p>
-      : !options.length ? <p className="updown-line">{formatPoints(UPDOWN_MIN_STAKE * 5n)}P 이상 있어야 참여할 수 있어요.</p>
-      : <>
-        <div className="updown-sides" role="group" aria-label={`${target.label} 방향`}>
-          {(["up", "down"] as const).map((value) => (
-            <button key={value} type="button" data-side={value} aria-pressed={side === value} disabled={busy}
-              onClick={() => { setSide(side === value ? null : value); setError(""); }}>
-              <span aria-hidden="true">{SIDE[value].mark}</span>{SIDE[value].label}
-            </button>
-          ))}
-        </div>
-        {side && selected && <div className="updown-stake">
-          <div role="group" aria-label={`${target.label} 참여 포인트`}>
-            {options.map((option) => (
-              <button key={option.label} type="button" aria-pressed={option === selected} disabled={busy} onClick={() => setChoice(option.label)}>
-                <span>{option.label}</span>{formatPoints(option.stake)}P
-              </button>
-            ))}
-          </div>
-          <button type="button" className="updown-submit" disabled={busy} onClick={submit}>
-            {busy ? "참여하는 중…" : `${formatPoints(selected.stake)}P 걸고 ${SIDE[side].label}에 참여`}
+    {!round ? <p className="updown-slot">열린 회차가 없습니다.</p>
+      : entry ? <p className="updown-slot updown-mine"><b>{SIDE[entry.side].mark} {SIDE[entry.side].label}</b>에 {formatPoints(entry.stake)}P · {timeLabel(entry.settles_at)} 이후 결과</p>
+      : !stake ? <p className="updown-slot">{formatPoints(UPDOWN_MIN_STAKE * 5n)}P 이상 있어야 참여할 수 있어요.</p>
+      : <div className="updown-sides" role="group" aria-label={`${target.label} 방향`}
+          onBlur={(event) => { if (!busy && !event.currentTarget.contains(event.relatedTarget)) setArmed(null); }}>
+        {(["up", "down"] as const).map((side) => (
+          <button key={side} type="button" data-armed={armed === side || undefined} disabled={busy} onClick={() => press(side)}>
+            {armed === side
+              ? (busy ? "참여하는 중…" : `${SIDE[side].label}에 ${formatPoints(stake)}P 확정`)
+              : <><span aria-hidden="true">{SIDE[side].mark}</span>{SIDE[side].label}</>}
           </button>
-          <p className="updown-hint">참여한 뒤에는 변경하거나 취소할 수 없어요. 마감 {timeLabel(round.closes_at)}</p>
-        </div>}
-      </>}
+        ))}
+      </div>}
     {error && <p className="updown-error" role="alert">{error}</p>}
     {target.waiting.map((waiting) => (
       <p key={waiting.round_date} className="updown-line updown-waiting">
@@ -169,6 +162,10 @@ export function UpdownPanel({ updown, origin, onClose }: { updown: Updown; origi
   const [now, setNow] = useState(() => Date.now());
   const [reliefBusy, setReliefBusy] = useState(false);
   const [reliefError, setReliefError] = useState("");
+  // One amount choice for every target. A percentage follows the balance as it changes.
+  const [choice, setChoice] = useState("최소");
+  const options = state ? updownStakeOptions(state.balance) : [];
+  const selected = options.find((option) => option.label === choice) ?? options[0];
   // Fresh results and deadlines every time the dialog opens.
   useEffect(() => { reload(); }, [reload]);
   useEffect(() => {
@@ -204,20 +201,27 @@ export function UpdownPanel({ updown, origin, onClose }: { updown: Updown; origi
       </div> : !state ? <p className="updown-status" role="status">
         {failed ? <>업다운을 불러오지 못했습니다. <button type="button" onClick={reload}>다시 시도</button></> : "불러오는 중…"}
       </p> : <>
-        <p className="updown-balance">
-          내 포인트 <strong>{formatPoints(state.balance)}P</strong>
-          {maxUpdownStake(state.balance) >= UPDOWN_MIN_STAKE
-            && <span>한 번에 {formatPoints(UPDOWN_MIN_STAKE)}P~{formatPoints(maxUpdownStake(state.balance))}P</span>}
-        </p>
+        <p className="updown-balance">내 포인트 <strong>{formatPoints(state.balance)}P</strong></p>
         {state.relief ? <div className="updown-relief">
           <p>잔액이 100P 미만이에요. 하루 한 번 100P까지 채워 드려요.</p>
           <button type="button" disabled={reliefBusy} onClick={claim}>{reliefBusy ? "받는 중…" : `${formatPoints(state.relief)}P 받기`}</button>
           {reliefError && <p className="updown-error" role="alert">{reliefError}</p>}
         </div> : state.relief_claimed_today && BigInt(state.balance) < 100n
           && <p className="updown-relief">오늘의 빈손 구제는 이미 받았어요. 내일 다시 받을 수 있어요.</p>}
+        {selected && <div className="updown-stake">
+          <h3 id="updown-stake-label">한 번에 걸 포인트</h3>
+          <div role="group" aria-labelledby="updown-stake-label">
+            {options.map((option) => (
+              <button key={option.label} type="button" aria-pressed={option === selected} onClick={() => setChoice(option.label)}>
+                <span>{option.label}</span>{formatPoints(option.stake)}P
+              </button>
+            ))}
+          </div>
+          <p className="updown-hint">방향을 누르고 한 번 더 누르면 참여해요. 참여한 뒤에는 변경하거나 취소할 수 없어요.</p>
+        </div>}
         <ul className="updown-list">
           {state.targets.map((target) => (
-            <TargetRow key={`${target.id}-${target.round?.id ?? "none"}`} target={target} balance={state.balance} now={now} act={act} />
+            <TargetRow key={`${target.id}-${target.round?.id ?? "none"}`} target={target} stake={selected?.stake ?? null} now={now} act={act} />
           ))}
         </ul>
       </>}
