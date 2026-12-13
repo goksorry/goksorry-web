@@ -10,6 +10,7 @@ import { WALL_COS, WALL_FACE_Z, WALL_PANEL_Z, WALL_SECTION_X, WALL_SHORT_STAGE, 
 import { stockPierrotArt } from "@/lib/stock-pierrot";
 import { createBoardLayer, type BoardSpec } from "./board-layer";
 import { createLabelLayer, type LabelSpec } from "./label-layer";
+import { createFloorDim } from "./floor-dim";
 import { createMoveMarker, type MoveMarkerState } from "./move-marker";
 import { theaterAction, theaterReaction } from "@/lib/world-theater-action";
 import type { TheaterLine } from "@/lib/world-theater-show";
@@ -262,8 +263,9 @@ export async function createWorldRenderer(canvas: HTMLCanvasElement, initial: Re
     // Frontal stage: one flat 9-high back wall carries the information panels.
     // Floor and brick repeat past the side walls so wide viewports never show void.
     // The follow camera pans sideways and swings the frame's lower corners forward, so the wall runs
-    // as wide as the floor and a front strip continues the floor toward the camera.
-    for (const x of [-23, 0, 23]) { box(x, -.38, 0, 23, .75, 17, floorMat); box(x, -.38, 10.5, 23, .75, 4, floorMat); }
+    // as wide as the floor and the floor runs on toward the camera (z 12.5), past where anyone walks.
+    // The UVs span 23 x 17 per unit, whatever the slab's depth, so the stones keep one size all the way to the front.
+    for (const x of [-23, 0, 23]) slab(x - 11.5, x + 11.5, -.38, 2, .75, 21, floorMat, [23, .75, -17, x - 11.5, -.755, 8.5]);
     const plaza = state.scene === "plaza", theater = state.scene === "theater";
     for (const x of [-28, -16.8, ...(plaza || theater ? [] : [-5.6, 5.6]), 16.8, 28]) box(x, 4.5, -5.3, 11.2, 9, .65, brickMat);
     box(0, 9.12, -5.2, 68, .24, 1.1, metalMat);
@@ -373,6 +375,8 @@ export async function createWorldRenderer(canvas: HTMLCanvasElement, initial: Re
   let visitorTag: string | null = "나", labelKey = "";
   // Where a floor click sent the visitor: a ring on the ground until it gets there.
   const marker = createMoveMarker(); scene.add(marker.mesh);
+  // Shades the floor in front of the walkable edge, which moves with the frame (see visibleFront).
+  const floorDim = createFloorDim(); scene.add(floorDim.mesh);
   const antGeometry = new THREE.PlaneGeometry(1, 1);
   const offsets = new Float32Array(MAX_ANTS * 4);
   antGeometry.setAttribute("atlasRect", new THREE.InstancedBufferAttribute(offsets, 4));
@@ -659,7 +663,7 @@ if (vAntFade < .999) { ivec2 cell = ivec2(mod(gl_FragCoord.xy, 4.)); if ((ANT_BA
     if (!viewDirty) return;
     viewDirty = false;
     fit = wallFit(w, h, { plaza: state.scene === "plaza", theater: state.scene === "theater", ...view });
-    front = visibleFront();
+    front = visibleFront(); floorDim.setFront(front);
     // Keep the visitor on the floor the new frame still shows.
     if (position.z > front - .35) {
       position.z = front - .35; path = []; selectSeat(null);
@@ -1071,7 +1075,7 @@ if (vAntFade < .999) { ivec2 cell = ivec2(mod(gl_FragCoord.xy, 4.)); if ((ANT_BA
       finally { exported.dispose(); }
     },
     dispose() {
-      disposed = true; canvas.removeEventListener("webglcontextlost", lost); boards.dispose(); labels.dispose(); marker.dispose(); lights?.dispose(); court?.dispose();
+      disposed = true; canvas.removeEventListener("webglcontextlost", lost); boards.dispose(); labels.dispose(); marker.dispose(); floorDim.dispose(); lights?.dispose(); court?.dispose();
       scene.traverse((o) => { if (o instanceof THREE.Mesh) o.geometry.dispose(); }); geometry.forEach((g) => g.dispose()); materials.forEach((m) => m.dispose()); textures.forEach((t) => t.dispose()); queries.forEach((q) => gl.deleteQuery(q)); queries = [];
       renderer.dispose();
     }
