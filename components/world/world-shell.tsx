@@ -11,6 +11,8 @@ import { useCookieConsent } from "@/components/cookie-consent-provider";
 import { readClientCookieValue, readClientLocalStorageValue, writeClientCookieValue, writeClientLocalStorageValue } from "@/lib/browser-persistence";
 import { CLIENT_PERSISTENCE_DEFINITIONS as STORAGE } from "@/lib/persistence-registry";
 import { WorldMenu } from "./world-menu";
+import { useUpdown } from "./updown";
+import { openUpdownCount } from "@/lib/updown";
 import { DEFAULT_CHANGE_COLOR_MODE, applyChangeColorMode, normalizeChangeColorMode, type ChangeColorMode } from "@/lib/change-color-mode";
 import type { FeedPage, ScopeSummary } from "@/lib/feed-scope";
 import type { FeedRow } from "@/lib/feed-data";
@@ -35,6 +37,7 @@ import type { EvidenceSelection } from "./scene-types";
 import "./world.css";
 
 const HD2DWorld = dynamic(() => import("./hd2d-world"), { ssr: false, loading: () => <div className="world-loading">화면 불러오는 중…</div> });
+const UpdownPanel = dynamic(() => import("./updown").then((module) => module.UpdownPanel));
 const TheaterControls = dynamic(() => import("./theater").then((module) => module.TheaterControls));
 const WorldIndex = dynamic(() => import("./world-index"), { loading: () => <p>지수 여는 중…</p> });
 const GoksorryRoom = dynamic(() => import("@/components/goksorry-room/goksorry-room-client").then((module) => module.GoksorryRoomClient), { loading: () => <p>곡소리방 여는 중…</p> });
@@ -104,6 +107,11 @@ function WorldShellView({ timezone, selectedGroupIds, menuInfo, chatEnabled = fa
   const [loaded, setLoaded] = useState(false), [error, setError] = useState("");
   const [visible, setVisible] = useState(true), [menuOpen, setMenuOpen] = useState(false);
   const [tab, setTab] = useState<DetailTab | null>(null), [side, setSide] = useState<PanelSide>("right");
+  // 주가 업다운: one dialog, opened from the top bar or the menu. `false` is closed, `null` opens without an origin.
+  const updown = useUpdown();
+  const [updownOrigin, setUpdownOrigin] = useState<PanelOrigin | null | false>(false);
+  const updownOpen = updownOrigin !== false, updownLeft = updown.state ? openUpdownCount(updown.state) : 0;
+  const openUpdown = (from: PanelOrigin | null) => { setTab(null); setSceneOpen(false); setMenuOpen(false); setUpdownOrigin(from); };
   // Detail of a non-plaza scene's wall board (its list, camps and selection controls).
   const [sceneOrigin, setSceneOrigin] = useState<PanelOrigin | null>(null), [sceneOpen, setSceneOpen] = useState(false);
   // Horizontal position (0..1 of the stage) of the last click in the scene: an ant, a camp, a list button.
@@ -235,10 +243,10 @@ function WorldShellView({ timezone, selectedGroupIds, menuInfo, chatEnabled = fa
   const tabs: DetailTab[] = currentSelection ? ["index", "feed"] : ["index", "feed", "room"];
   const liveBadge = <div className="world-live-badge" data-state={error ? "error" : status.startsWith("갱신") ? "delayed" : "ready"}><i /><span>{status}</span><time dateTime={liveFrame.data_at ?? undefined}>{liveTime}</time></div>;
   return <div className="world-root" data-paused={!visible || reduced} data-scene={scene} data-cookie-banner={bannerVisible} data-layout={landscape === null ? "pending" : layout} data-wall-section={section} data-wall-overview={overview}>
-    <div className="world-content" aria-hidden={!!tab || menuOpen || sceneOpen ? true : undefined} ref={node => { if (node) node.inert = !!tab || menuOpen || sceneOpen; }}>
+    <div className="world-content" aria-hidden={!!tab || menuOpen || sceneOpen || updownOpen ? true : undefined} ref={node => { if (node) node.inert = !!tab || menuOpen || sceneOpen || updownOpen; }}>
     <header className="world-topbar"><a href="/" className="world-brand"><span className="world-brand-mark" aria-hidden="true" /><Image className="world-brand-logo" src="/goksorry_logo.png" alt="곡소리닷컴" width={113} height={50} priority /></a>
       {liveBadge}
-      <div className="world-hud-actions"><button className="world-index-toggle" onClick={(event) => open("index", fromButton(event))}>지수</button><button className="world-feed-toggle" onClick={(event) => open("feed", fromButton(event))}>출처</button><button className="world-menu-button" aria-label="메뉴" aria-haspopup="dialog" aria-expanded={menuOpen} onClick={() => { setTab(null); setMenuOpen(true); }}><span className="world-menu-label">메뉴</span><span aria-hidden="true">☰</span></button></div>
+      <div className="world-hud-actions"><button className="world-updown-toggle" aria-haspopup="dialog" onClick={(event) => openUpdown(fromButton(event))}>업다운{updownLeft > 0 && <i aria-label={`참여 가능 ${updownLeft}건`}>{updownLeft}</i>}</button><button className="world-index-toggle" onClick={(event) => open("index", fromButton(event))}>지수</button><button className="world-feed-toggle" onClick={(event) => open("feed", fromButton(event))}>출처</button><button className="world-menu-button" aria-label="메뉴" aria-haspopup="dialog" aria-expanded={menuOpen} onClick={() => { setTab(null); setMenuOpen(true); }}><span className="world-menu-label">메뉴</span><span aria-hidden="true">☰</span></button></div>
       <div className="world-account"><HeaderAccount /></div>
     </header>
     <div className="world-scene-stage" aria-busy={!loaded && !error} onClickCapture={(event) => {
@@ -290,7 +298,8 @@ function WorldShellView({ timezone, selectedGroupIds, menuInfo, chatEnabled = fa
         {sceneBoard?.scene === "battle" && <p className="world-footnote">{sceneBoard.note}</p>}
       </div>
     </WorldPanel>}
-    {menuOpen && <WorldMenu scene={scene} scenes={SCENES} info={menuInfo} onScene={onScene} onClose={() => setMenuOpen(false)}
+    {updownOpen && <UpdownPanel updown={updown} origin={updownOrigin || null} onClose={() => setUpdownOrigin(false)} />}
+    {menuOpen && <WorldMenu scene={scene} scenes={SCENES} info={menuInfo} onScene={onScene} onClose={() => setMenuOpen(false)} onUpdown={() => openUpdown(null)}
       color={color} muted={muted} changeColorMode={changeColorMode} onChangeColorMode={selectChangeColorMode}
       onColor={(value) => { setColor(value); writeClientLocalStorageValue(STORAGE.worldAvatarColor, value); }}
       onEmote={(value) => {

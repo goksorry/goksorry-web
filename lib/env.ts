@@ -33,6 +33,9 @@ export const getNextAuthSecret = (): string => required("NEXTAUTH_SECRET");
 
 export const getDetectorWriteToken = (): string => required("DETECTOR_WRITE_TOKEN");
 
+// Vercel Cron sends this as a bearer token. Without it the settlement job rejects every call.
+export const getCronSecret = (): string => process.env.CRON_SECRET ?? "";
+
 export const getAdminEmail = (): string => process.env.ADMIN_EMAIL ?? "";
 
 export const getChatServerEnv = () => {

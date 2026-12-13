@@ -11,7 +11,9 @@ export PGOPTIONS="-c client_min_messages=warning"
 sql() { psql -Xq -v ON_ERROR_STOP=1 "$@"; }
 cmp db/migrations/037_ant_points_policies.sql supabase/migrations/*_ant_points_policies.sql
 cmp db/migrations/038_ant_points.sql supabase/migrations/*_ant_points.sql
-for file in db/migrations/{037_ant_points_policies,038_ant_points}.sql; do
+cmp db/migrations/039_updown_policies.sql supabase/migrations/*_updown_policies.sql
+cmp db/migrations/040_updown.sql supabase/migrations/*_updown.sql
+for file in db/migrations/{037_ant_points_policies,038_ant_points,039_updown_policies,040_updown}.sql; do
   # Keep the fresh schema identical even after another migration is appended.
   cmp "$file" <(grep -F -x -A "$(wc -l < "$file")" -- "-- ${file##*/}" db/schema.sql | tail -n +2)
 done
@@ -24,8 +26,11 @@ createdb -T postgres points_upgrade
 sed '/^-- 037_ant_points_policies.sql/,$d' db/schema.sql | sql -d points_upgrade -1 -f - >/dev/null
 sql -d points_upgrade -1 -f tests/points-schema.sql
 echo "Upgrade, replay, privileges, transaction rollback, withdrawal and rejoin passed."
-sql -1 -f db/schema.sql -f db/migrations/037_ant_points_policies.sql -f db/migrations/038_ant_points.sql >/dev/null
+sql -1 -f db/schema.sql -f db/migrations/037_ant_points_policies.sql -f db/migrations/038_ant_points.sql \
+  -f db/migrations/039_updown_policies.sql -f db/migrations/040_updown.sql >/dev/null
 echo "Single-transaction bootstrap and migration replay passed."
+sql -f tests/updown-schema.sql
+echo "Updown schedule, stake limits, settlement, streaks, refunds, relief and withdrawal passed."
 
 # Race two independent connections with one unit of spending power.
 member=00000000-0000-4000-8000-000000000001
@@ -53,6 +58,30 @@ for i in 1 2 3 4; do wait "${pids[i]}"; grep -qx 380 "$tmp/$i"; done
 [[ $(sql -d points_upgrade -Atc "select balance from point_accounts where profile_id='$member'") == 380 ]]
 [[ $(sql -d points_upgrade -Atc "select count(*) from point_transactions where profile_id='$member'") == 3 ]]
 echo "Concurrent debits and idempotent parallel rewards passed."
+
+# Upgrade the points-only database, then race two maximum stakes on one balance.
+sql -d points_upgrade -1 -f db/migrations/039_updown_policies.sql -f db/migrations/040_updown.sql \
+  -f db/migrations/039_updown_policies.sql -f db/migrations/040_updown.sql
+racer=00000000-0000-4000-8000-000000000002
+sql -d points_upgrade -c "insert into updown_rounds(target, round_date, closes_at, settles_at)
+  values ('kospi', '2026-01-05', now() + interval '1 hour', now() + interval '2 hours'),
+         ('kosdaq', '2026-01-05', now() + interval '1 hour', now() + interval '2 hours')"
+for i in 1 2; do
+  sql -d points_upgrade -Atc "set role service_role; select updown_place_entry('$racer', (select id from updown_rounds order by id offset $((i-1)) limit 1), 'up', 200)" >"$tmp/$i" 2>&1 &
+  pids[i]=$!
+done
+successes=0
+for i in 1 2; do
+  if wait "${pids[i]}"; then
+    grep -qx 800 "$tmp/$i"
+    successes=$((successes+1))
+  else
+    grep -q 'Updown stake or side is not allowed' "$tmp/$i"
+  fi
+done
+[[ $successes == 1 ]]
+[[ $(sql -d points_upgrade -Atc "select count(*) from updown_entries where profile_id='$racer'") == 1 ]]
+echo "Updown upgrade, replay and concurrent stake limits passed."
 
 if [[ ${1:-} == --browser ]]; then
   shift

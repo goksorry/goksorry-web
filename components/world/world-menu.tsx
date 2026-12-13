@@ -29,6 +29,7 @@ type MenuProps = {
   onEmote: (emote: string) => void;
   onMute: () => void;
   onChangeColorMode: (mode: ChangeColorMode) => void;
+  onUpdown: () => void;
   onClose: () => void;
 };
 
@@ -91,7 +92,7 @@ function MenuAccount({ color }: { color: string }) {
   </section>;
 }
 
-export function WorldMenu({ scene, scenes, color, muted, changeColorMode, info, onScene, onColor, onEmote, onMute, onChangeColorMode, onClose }: MenuProps) {
+export function WorldMenu({ scene, scenes, color, muted, changeColorMode, info, onScene, onColor, onEmote, onMute, onChangeColorMode, onUpdown, onClose }: MenuProps) {
   const { openConsentSettings } = useCookieConsent();
   const { data } = useSession();
   const admin = data?.user?.role === "admin" && data.user.profile_setup_required === false;
@@ -104,6 +105,7 @@ export function WorldMenu({ scene, scenes, color, muted, changeColorMode, info, 
   return <WorldPanel title="메뉴" name="menu" modal onClose={onClose}
     bar={<div className="menu-title"><h2>메뉴</h2><SiteShareButton inMenu /></div>}>
     <MenuAccount color={color} />
+    <button type="button" className="menu-updown" onClick={onUpdown}>주가 업다운<span>오를까 내릴까 ›</span></button>
     <nav aria-label="바로가기" className="menu-shortcuts">
       {scenes.map(({ id, name }) => {
         const current = id === scene ? "page" : undefined;

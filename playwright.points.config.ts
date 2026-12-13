@@ -5,7 +5,7 @@ if (!process.env.POINT_TEST_KEY) throw new Error("Run npm run test:points to sta
 
 export default defineConfig({
   testDir: "./tests",
-  testMatch: /points(?:-browser)?\.spec\.ts/,
+  testMatch: /(?:points|updown)(?:-browser)?\.spec\.ts/,
   workers: 1,
   timeout: 45_000,
   expect: { timeout: 10_000 },
@@ -22,7 +22,7 @@ export default defineConfig({
       SUPABASE_URL: "http://127.0.0.1:3118", SUPABASE_SERVICE_ROLE_KEY: process.env.POINT_TEST_KEY,
       NEXTAUTH_SECRET: "local-points-test-only", NEXTAUTH_URL: baseURL,
       GOOGLE_CLIENT_ID: "local-points", GOOGLE_CLIENT_SECRET: "local-points", ADMIN_EMAIL: "admin@example.invalid",
-      CHAT_TOKEN_SECRET: "", CHAT_WS_BASE_URL: ""
+      CHAT_TOKEN_SECRET: "", CHAT_WS_BASE_URL: "", CRON_SECRET: "local-cron-test-only"
     }
   }]
 });

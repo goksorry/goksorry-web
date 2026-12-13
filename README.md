@@ -10,6 +10,7 @@
 | --- | --- |
 | 서비스의 방향, 현재 구현한 범위와 앞으로의 놀이 후보 | [곡소리닷컴의 서비스 컨셉](docs/service-concept.md) |
 | 가입 축하, 20개 등급, 거래 처리, 공개 범위, 도입 순서 | [포인트와 개미의 내공](docs/points.md) |
+| 지수 상승·하락 맞히기의 규칙, 정산, 적용 순서 | [주가 업다운](docs/updown.md) |
 | 지수·출처와 피드의 차이, 광장과 상세 창의 데이터 경로 | [홈과 피드](docs/sentiment-home.md) |
 | 광장·심리 전장·개미극장, 접속자와 기록 | [개미인생](docs/ant-world.md) · [HD-2D 아트](docs/ant-world-hd2d-art.md) |
 | 회원 탈퇴, 수집과 보관, DB 변경 | [데이터 보관](docs/data-retention.md) · [외부 콘텐츠 범위](docs/community-content-scope.md) · [DB](db/README.md) |
@@ -18,7 +19,7 @@
 
 - 개미인생 메타버스 `/`에서 5단계 주식 삐에로와 픽셀 개미를 만나고 광장·심리 전장·개미극장을 탐색합니다. 기존 `/analysis`와 `/classic` 링크는 종목과 출처를 유지해 홈으로 이동합니다.
 - 광장 상단의 지수와 출처 버튼으로 상세 창을 엽니다. 출처 목록에서 공포·희망 좌우 비교와 통합 보기를 전환할 수 있습니다.
-- 개미인생과 프로필은 같은 포인트 계좌를 사용합니다. 1,000P 가입 축하 지급과 내공 배지까지 구현했습니다. 예측 놀이, 출석 보상, 꾸미기 등은 후속 기획 후보입니다.
+- 개미인생과 프로필은 같은 포인트 계좌를 사용합니다. 1,000P 가입 축하 지급과 내공 배지, 지수의 상승·하락을 맞히는 [주가 업다운](docs/updown.md)을 구현했습니다. 출석 보상, 꾸미기 등은 후속 기획 후보입니다.
 - 자체 게시판 `/community`
 - 곡소리방 `/goksorry-room`
 - 공개 곡소리 지수 API `/api/overview`
@@ -65,6 +66,7 @@
 - `GOOGLE_CLIENT_ID`
 - `GOOGLE_CLIENT_SECRET`
 - `DETECTOR_WRITE_TOKEN`
+- `CRON_SECRET` (주가 업다운 정산 크론 인증)
 - `ADMIN_EMAIL`
 
 Vercel에서는 Production과 Preview에 각각 해당 환경용 값을 설정합니다. Preview에 production `SUPABASE_SERVICE_ROLE_KEY`를 복제하지 않습니다.
@@ -105,7 +107,7 @@ npm run test:e2e
 - CLI 적용 경로는 `supabase/migrations` 입니다.
 - 리포의 숫자 기반 SQL 히스토리는 `db/migrations` 에 함께 유지합니다.
 - 장기 스키마 기준 파일은 `db/schema.sql` 입니다.
-- 웹을 배포하기 전에 [포인트 정책과 계좌](docs/points.md#공지와-적용-순서)를 포함한 스키마를 적용합니다.
+- 웹을 배포하기 전에 [포인트 정책과 계좌](docs/points.md#공지와-적용-순서), [주가 업다운](docs/updown.md#정책-문서와-적용-순서)을 포함한 스키마를 적용하고 `CRON_SECRET`을 설정합니다.
 
 ## 실시간 채팅 메모
 

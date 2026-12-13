@@ -2,7 +2,7 @@
 
 ## Member points
 
-The [site-wide points account](service-concept.md) follows the member across the web and ant world views. The account balance, transaction IDs, timestamps, reasons, amounts, resulting balances and idempotency keys stay with the profile until withdrawal or service closure. The seven-day cleanup for snapshots and chat does not expire these transactions.
+The [site-wide points account](service-concept.md) follows the member across the web and ant world views. The account balance, transaction IDs, timestamps, reasons, amounts, resulting balances and idempotency keys stay with the profile until withdrawal or service closure. The seven-day cleanup for snapshots and chat does not expire these transactions. [주가 업다운](updown.md) entries (round, side, stake, result, payout, streak and entry time) are kept the same way and are deleted with the account on withdrawal. Rounds hold no member data and are kept.
 
 The web derives each author’s current grade from the balance when reading board and 곡소리방 posts or replies, including older posts. The grade reveals a balance range. Only the owner can read the exact balance and transaction history through the app. World snapshots, live chat messages and ant presence events carry no account balance, history or grade.
 

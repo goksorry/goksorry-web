@@ -15,9 +15,10 @@ const post = "20000000-0000-4000-8000-000000000001";
 const entry = "30000000-0000-4000-8000-000000000001";
 const email = (id: string) => `test-${id.slice(-4)}@example.invalid`;
 const signup = { nickname: "처음개미", age_confirmed: true, terms_agreed: true, privacy_agreed: true };
+// The current versions: the updown release, which keeps the points notices.
 const pointPolicies = {
-  terms: "927c6c77-0ee1-475d-9072-1d00a457fefa",
-  privacy: "5ae2d920-5acc-434b-8421-b853222db9a0"
+  terms: "7f1fdb6a-5b95-4fd0-a214-2abc9def79cc",
+  privacy: "8525232f-e9c3-4be0-a739-416b1eb6bcb3"
 };
 
 function sql(source: string) {

@@ -18,6 +18,7 @@
 - `DEFAULT_TIMEZONE` (optional, default `Asia/Seoul`)
 - `CHAT_TOKEN_SECRET` (optional)
 - `CHAT_WS_BASE_URL` (optional)
+- `CRON_SECRET` (server-only; required in production for updown settlement)
 
 ## Responsibilities
 - [Service concept](docs/service-concept.md) for community sentiment, the ant world and shared member activities. The public 곡소리 지수 and personal 개미의 내공 have independent inputs.
@@ -25,7 +26,8 @@
 - Community MVP (Google OAuth only)
 - Account creation gate at `/profile`
 - Each member uses one [points account](docs/points.md) across the ant world, community and profile. Completed signup grants a single welcome credit. The current balance determines the grade. Only the owner sees the exact balance and history. Board and 곡소리방 posts show the author's current grade. Live chat and ant presence have no grade.
-- Public API documentation covers `GET /api/overview` only. The session-bound `GET /api/profile/points` belongs to the account UI.
+- [주가 업다운](docs/updown.md): members stake points on whether the next close of KOSPI, KOSDAQ, NASDAQ or USD/KRW ends above the previous close. The database enforces deadlines, one entry per target and day, and the stake limit. Vercel Cron (`vercel.json`, `CRON_SECRET`) and member reads settle due rounds.
+- Public API documentation covers `GET /api/overview` only. The session-bound `GET /api/profile/points` and `/api/updown` belong to the member UI.
 - Editable legal documents via admin (`/admin/policies`)
 - Worker integration APIs:
   - `POST /api/ingest` (idempotent upsert)

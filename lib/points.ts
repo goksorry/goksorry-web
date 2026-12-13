@@ -27,7 +27,8 @@ export const POINT_REASONS = {
   updown_entry: "주가 업다운 참여",
   price_entry: "예상 주가 맞히기 참여",
   prediction_reward: "예측 성공 보상",
-  cancellation_refund: "경기 취소 환불"
+  cancellation_refund: "경기 취소 환불",
+  relief: "빈손 구제"
 } as const;
 
 // PostgREST must cast all int8 fields to text before JSON reaches JavaScript.
