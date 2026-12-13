@@ -11,7 +11,7 @@ export default defineConfig({
       SUPABASE_URL: "http://127.0.0.1:3101", SUPABASE_SERVICE_ROLE_KEY: "local-dev-service-role-key",
       NEXTAUTH_SECRET: "local-dev-nextauth-secret", NEXTAUTH_URL: "http://127.0.0.1:3100",
       GOOGLE_CLIENT_ID: "local-dev-google-client-id", GOOGLE_CLIENT_SECRET: "local-dev-google-client-secret",
-      DETECTOR_WRITE_TOKEN: "local-dev-detector-token", CHAT_TOKEN_SECRET: "", CHAT_WS_BASE_URL: ""
+      DETECTOR_WRITE_TOKEN: "local-dev-detector-token", CHAT_TOKEN_SECRET: "", CHAT_WS_BASE_URL: "", ANT_POINTS_ENABLED: "false"
     }, url: "http://127.0.0.1:3100", reuseExistingServer: process.env.WORLD_TEST_REUSE_SERVER === "1", timeout: 120_000 }
   ],
   projects: [

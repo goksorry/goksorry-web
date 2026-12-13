@@ -89,10 +89,6 @@
 /* 시장 지수 and 곡소리 지수 are separate blocks in the index tab. */
 .world-panel-body .overview-market-block { margin-bottom:24px; }.world-panel-body .overview-panel { margin-bottom:24px; }
 .world-evidence-list { list-style:none; margin:0; padding:0; }.world-evidence-list li { display:grid; gap:10px; padding:18px 0; border-bottom:1px solid var(--line); }.world-evidence-list li > span,.world-evidence-list time { font-size:14px; color:var(--muted); }.world-evidence-list a { font-size:16px; line-height:1.6; color:var(--ink); }
-.world-panel-menu .header { position:static; margin:0 0 20px; width:100%; flex-wrap:wrap; }.world-panel-menu .header-main { flex-wrap:wrap; }.world-panel-menu .site-footer-grid { grid-template-columns:1fr; }
-.world-settings { padding:0 0 20px; border-bottom:1px solid var(--line); }.world-settings h3 { margin:0; }.world-settings p { font-size:14px; line-height:1.7; }
-.world-settings fieldset { border:0; padding:12px 0; margin:0; display:flex; gap:12px; }.world-settings fieldset button { width:44px; height:44px; border:3px solid var(--panel); border-radius:50%; box-shadow:0 0 0 1px var(--line); }.world-settings fieldset button[aria-pressed=true] { box-shadow:0 0 0 3px var(--ink); }
-.world-settings > button,.world-emotes button { background:var(--panel-soft); color:var(--ink); border:1px solid var(--line); padding:8px 16px; }.world-emotes { display:flex; gap:10px; margin:12px 0; }
 .world-sr-only { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
 /* The first-visit cookie notice occupies document flow on the home only. */
 body:has(.world-page .world-modal-backdrop) .cookie-consent-banner { visibility:hidden; }
@@ -435,11 +431,6 @@ body:has(.world-page .world-modal-backdrop) .chat-dock-shell { visibility:hidden
 .world-room-badge input[aria-invalid=true] { border-color:#de9d87; }
 .world-room-badge button { min-height:32px; padding:2px 10px; background:#17232a; color:#e5e1d7; border:1px solid #4c5960; }
 .world-room-badge p { flex-basis:100%; margin:0; color:#de9d87; font-size:12px; }
-/* 등락률 색상 (menu): the site's three conventions, applied at once. */
-.world-change-color > div { display:flex; gap:10px; margin:12px 0 0; }
-.world-change-color button { min-width:64px; min-height:44px; padding:8px 14px; background:var(--panel-soft); color:var(--ink); border:1px solid var(--line); }
-.world-change-color button[aria-pressed=true] { box-shadow:0 0 0 2px var(--ink); }
-
 /* A local cheer triggers a wave on the court. Stock changes use the same URL as the ranking panel. */
 .world-court-controls {
   position:absolute; z-index:3; bottom:calc(var(--hud-nav-h) + 9px); left:50%; transform:translateX(-50%);

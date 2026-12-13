@@ -1,8 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { WorldShell } from "@/components/world/world-shell";
-import { SiteHeader } from "@/components/site-header";
-import { SiteFooter } from "@/components/site-footer";
+import { WorldMenuInfo } from "@/components/site-footer";
 import { isSourceGroupId, parseSourceGroupSelection } from "@/lib/feed-source-groups";
 import { getChatServerEnv, getTimezone } from "@/lib/env";
 import { buildPageMetadata, SITE_NAME } from "@/lib/seo";
@@ -60,7 +59,7 @@ export default async function Home({
   return (
     <Suspense fallback={<p className="world-loading">데이터 조회 중…</p>}>
       <WorldShell timezone={timezone} selectedGroupIds={selectedGroupIds} chatEnabled={getChatServerEnv().enabled}
-        menuHeader={<SiteHeader account={false} />} menu={<Suspense fallback={null}><SiteFooter /></Suspense>} />
+        menuInfo={<Suspense fallback={null}><WorldMenuInfo /></Suspense>} />
     </Suspense>
   );
 }

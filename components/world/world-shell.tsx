@@ -10,8 +10,8 @@ import { useMediaQuery } from "@/components/use-media-query";
 import { useCookieConsent } from "@/components/cookie-consent-provider";
 import { readClientCookieValue, readClientLocalStorageValue, writeClientCookieValue, writeClientLocalStorageValue } from "@/lib/browser-persistence";
 import { CLIENT_PERSISTENCE_DEFINITIONS as STORAGE } from "@/lib/persistence-registry";
-import { CHANGE_COLOR_LABELS, renderChangeColorLabel } from "@/components/change-color-label";
-import { CHANGE_COLOR_MODES, DEFAULT_CHANGE_COLOR_MODE, applyChangeColorMode, normalizeChangeColorMode, type ChangeColorMode } from "@/lib/change-color-mode";
+import { WorldMenu } from "./world-menu";
+import { DEFAULT_CHANGE_COLOR_MODE, applyChangeColorMode, normalizeChangeColorMode, type ChangeColorMode } from "@/lib/change-color-mode";
 import type { FeedPage, ScopeSummary } from "@/lib/feed-scope";
 import type { FeedRow } from "@/lib/feed-data";
 import type { GoksorryRoomPayload } from "@/lib/goksorry-room-types";
@@ -59,14 +59,13 @@ const HUD_BOTTOM = 60;
 const FEED_DIALOG_LIMIT = 40;
 
 /** `chatEnabled`: the chat hub is deployed, so the plaza can share the visitor's ant through it. */
-/** `menuHeader` tops the menu dialog (the site header without account); `menu` follows the settings (the footer). */
-type ShellProps = { timezone: string; selectedGroupIds: SourceGroupId[]; menuHeader: ReactNode; menu: ReactNode; chatEnabled?: boolean };
+type ShellProps = { timezone: string; selectedGroupIds: SourceGroupId[]; menuInfo: ReactNode; chatEnabled?: boolean };
 /** The world page; errors anywhere inside surface as snacks (world-snackbar.tsx). */
 export function WorldShell(props: ShellProps) {
   return <WorldSnackbarProvider><WorldShellView {...props} /></WorldSnackbarProvider>;
 }
 
-function WorldShellView({ timezone, selectedGroupIds, menuHeader, menu, chatEnabled = false }: ShellProps) {
+function WorldShellView({ timezone, selectedGroupIds, menuInfo, chatEnabled = false }: ShellProps) {
   const params = useSearchParams();
   const rawScene = params.get("scene");
   const scene = worldSceneOf(rawScene);
@@ -239,7 +238,7 @@ function WorldShellView({ timezone, selectedGroupIds, menuHeader, menu, chatEnab
     <div className="world-content" aria-hidden={!!tab || menuOpen || sceneOpen ? true : undefined} ref={node => { if (node) node.inert = !!tab || menuOpen || sceneOpen; }}>
     <header className="world-topbar"><a href="/" className="world-brand"><span className="world-brand-mark" aria-hidden="true" /><Image className="world-brand-logo" src="/goksorry_logo.png" alt="곡소리닷컴" width={113} height={50} priority /></a>
       {liveBadge}
-      <div className="world-hud-actions"><button className="world-index-toggle" onClick={(event) => open("index", fromButton(event))}>지수</button><button className="world-feed-toggle" onClick={(event) => open("feed", fromButton(event))}>출처</button><button className="world-menu-button" aria-label="메뉴" aria-expanded={menuOpen} onClick={() => { setTab(null); setMenuOpen(true); }}><span className="world-menu-label">메뉴</span><span aria-hidden="true">☰</span></button></div>
+      <div className="world-hud-actions"><button className="world-index-toggle" onClick={(event) => open("index", fromButton(event))}>지수</button><button className="world-feed-toggle" onClick={(event) => open("feed", fromButton(event))}>출처</button><button className="world-menu-button" aria-label="메뉴" aria-haspopup="dialog" aria-expanded={menuOpen} onClick={() => { setTab(null); setMenuOpen(true); }}><span className="world-menu-label">메뉴</span><span aria-hidden="true">☰</span></button></div>
       <div className="world-account"><HeaderAccount /></div>
     </header>
     <div className="world-scene-stage" aria-busy={!loaded && !error} onClickCapture={(event) => {
@@ -291,9 +290,17 @@ function WorldShellView({ timezone, selectedGroupIds, menuHeader, menu, chatEnab
         {sceneBoard?.scene === "battle" && <p className="world-footnote">{sceneBoard.note}</p>}
       </div>
     </WorldPanel>}
-    {menuOpen && <WorldPanel title="사이트 메뉴·출처·정책" name="menu" modal onClose={() => setMenuOpen(false)}>{menuHeader}
-      <section className="world-settings"><h3>내 개미와 소리</h3><fieldset><legend className="sr-only">내 개미 색상</legend>{WORLD_COLORS.map((value, i) => <button key={value} aria-label={`내 개미 색상 ${i + 1}`} aria-pressed={color === value} style={{ background: value }} onClick={() => { setColor(value); writeClientLocalStorageValue(STORAGE.worldAvatarColor, value); }} />)}</fieldset><div className="world-emotes">{["♡", "ㅠㅠ", "존버"].map((value) => <button key={value} aria-label={`${value} 감정 표현`} onClick={() => { setEmote(value); clearTimeout(emoteTimer.current); emoteTimer.current = setTimeout(() => setEmote(""), 2400); }}>{value}</button>)}</div><button aria-label={muted ? "효과음 켜기" : "효과음 끄기"} aria-pressed={!muted} onClick={() => { const next = !muted; setMuted(next); writeClientLocalStorageValue(STORAGE.worldMuted, next ? "on" : "off"); }}>{muted ? "효과음 켜기" : "효과음 끄기"}</button></section>
-      <section className="world-settings world-change-color" aria-labelledby="world-change-color-heading"><h3 id="world-change-color-heading">등락률 색상</h3><div role="group" aria-labelledby="world-change-color-heading">{CHANGE_COLOR_MODES.map((mode) => <button key={mode} aria-label={`등락률 색상 ${CHANGE_COLOR_LABELS[mode]}`} aria-pressed={changeColorMode === mode} onClick={() => selectChangeColorMode(mode)}>{renderChangeColorLabel(mode)}</button>)}</div></section>{menu}
-    </WorldPanel>}
+    {menuOpen && <WorldMenu scene={scene} scenes={SCENES} info={menuInfo} onScene={onScene} onClose={() => setMenuOpen(false)}
+      color={color} muted={muted} changeColorMode={changeColorMode} onChangeColorMode={selectChangeColorMode}
+      onColor={(value) => { setColor(value); writeClientLocalStorageValue(STORAGE.worldAvatarColor, value); }}
+      onEmote={(value) => {
+        setEmote(value);
+        clearTimeout(emoteTimer.current);
+        emoteTimer.current = setTimeout(() => setEmote(""), 2400);
+      }}
+      onMute={() => {
+        setMuted(!muted);
+        writeClientLocalStorageValue(STORAGE.worldMuted, muted ? "off" : "on");
+      }} />}
   </div>;
 }

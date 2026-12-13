@@ -1795,14 +1795,6 @@ button:disabled {
   letter-spacing: 0;
 }
 
-.market-color-label-hybrid {
-  font-family: inherit;
-}
-
-.market-color-flag {
-  font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif;
-}
-
 .market-color-arrow {
   font-weight: 900;
 }

@@ -65,7 +65,7 @@ function CopyIcon() {
   );
 }
 
-export function SiteShareButton() {
+export function SiteShareButton({ inMenu = false }: { inMenu?: boolean }) {
   const [pending, setPending] = useState(false);
   const [status, setStatus] = useState<ShareStatus>("idle");
   const resetTimerRef = useRef<number | null>(null);
@@ -147,6 +147,14 @@ export function SiteShareButton() {
           ? "다시 시도"
           : "사이트 공유";
   const ariaLabel = pending ? "사이트 공유 중" : buttonLabel;
+
+  if (inMenu) {
+    return (
+      <button type="button" className="world-menu-share" onClick={() => void handleClick()} disabled={pending} aria-label={ariaLabel}>
+        <ShareIcon /><span aria-live="polite">{status === "idle" ? "공유" : buttonLabel}</span>
+      </button>
+    );
+  }
 
   return (
     <button

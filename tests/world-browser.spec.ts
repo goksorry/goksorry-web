@@ -129,16 +129,75 @@ test("existing feed deep links, filters, more and auth stay accessible", async (
   expect(await tabpanel.locator(".world-footnote").evaluate((node) => parseFloat(getComputedStyle(node).fontSize))).toBeLessThan(14);
   await page.keyboard.press("Escape"); await page.getByRole("button", { name: "메뉴", exact: false }).first().click();
   const menu = page.locator('[data-world-panel="menu"]');
-  // The menu opens with the site header (the account lives in the top bar), then the settings, then the footer.
-  await expect(menu.locator(".world-panel-body > *").first()).toHaveClass(/\bheader\b/);
-  await expect(menu.getByRole("button", { name: "구글 로그인", exact: true })).toHaveCount(0);
+  await expect(menu.locator(".world-panel-body > *").first()).toHaveAccessibleName("내 계정");
+  await expect(menu.getByRole("button", { name: "구글 로그인", exact: true })).toBeVisible();
+  await expect(menu.getByRole("navigation", { name: "관리자" })).toHaveCount(0);
+  await expect(menu.getByRole("link", { name: "게시판" })).toHaveAttribute("href", "/community");
+  await expect(menu.getByRole("link", { name: "곡소리방" })).toHaveAttribute("href", "/goksorry-room");
   await expect(menu.getByRole("button", { name: /테마 선택|등락률 색상 선택/ })).toHaveCount(0);
   await expect(menu.locator(".clean-filter-toggle")).toHaveCount(0);
-  await expect(menu.getByRole("heading", { name: "장면 이동" })).toHaveCount(0);
-  await expect(menu.locator(".world-settings p, .world-settings .world-note")).toHaveCount(0);
+  await expect(menu.getByRole("link", { name: "홈 · 광장" })).toHaveAttribute("aria-current", "page");
+  await expect(menu.getByRole("button", { name: "사이트 공유" })).toBeVisible();
   await expect(menu.getByRole("link", { name: "이용약관", exact: true })).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(page.locator(".world-topbar .world-account").getByRole("button", { name: "구글 로그인", exact: true })).toBeVisible();
+});
+
+test("the menu keeps account status, scene shortcuts and settings usable on small screens", async ({ page }, testInfo) => {
+  await prepareWorld(page); await withoutWebGL2(page);
+  let pointReads = 0;
+  page.on("request", request => { if (new URL(request.url()).pathname === "/api/profile/points") pointReads++; });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/?scene=battle&stock=S0");
+  await expect(stage(page)).toHaveAttribute("data-renderer", "unsupported");
+  const trigger = page.getByRole("button", { name: "메뉴", exact: true });
+  const menu = page.getByRole("dialog", { name: "메뉴", exact: true });
+  await trigger.click();
+  await expect(menu.locator(".menu-points")).toContainText("서비스 준비 중");
+  await expect(menu.locator(".menu-points")).not.toContainText("0P");
+  await expect(menu.getByRole("button", { name: "심리 전장" })).toHaveAttribute("aria-current", "page");
+  await expect(menu.getByRole("link", { name: "홈 · 광장" })).toHaveAttribute("href", "/");
+  await expect(menu.getByRole("link", { name: "내 프로필" })).toHaveCount(0);
+  await expect(menu.getByRole("navigation", { name: "관리자" })).toHaveCount(0);
+  await menu.screenshot({ path: testInfo.outputPath("menu-guest.png") });
+  for (const width of [320, 375, 390, 768, 1280]) {
+    await page.setViewportSize({ width, height: 760 });
+    await expect(menu.locator(".menu-points")).toBeInViewport();
+    expect(await menu.locator(".world-panel-body").evaluate(node => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(1);
+    expect(await menu.locator("button, a, summary").evaluateAll(nodes => nodes.filter(node => {
+      const rect = node.getBoundingClientRect();
+      return rect.height && (rect.width < 44 || rect.height < 44);
+    }).map(node => node.textContent))).toEqual([]);
+  }
+  await menu.getByRole("button", { name: "효과음 켜기" }).click();
+  await expect(menu.getByRole("button", { name: "효과음 끄기" })).toHaveAttribute("aria-pressed", "true");
+  await menu.getByText("데이터 출처와 수집 기준", { exact: true }).click();
+  await expect(menu.getByRole("link", { name: /토스증권 커뮤니티/ })).toBeVisible();
+  await menu.getByText("서비스 안내 및 문의", { exact: true }).click();
+  await expect(menu.getByRole("link", { name: "admin@goksorry.com" })).toBeVisible();
+  await menu.getByRole("button", { name: "개미극장" }).click();
+  await expect(menu).toHaveCount(0);
+  await expect(page).toHaveURL(/scene=theater/);
+  await expect(page).toHaveURL(/stock=S0/);
+  await trigger.click();
+  await menu.getByRole("button", { name: "쿠키 설정" }).click();
+  await expect(menu).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "필수만 사용" })).toBeFocused();
+  expect(pointReads).toBe(0);
+});
+
+test("members can open their profile and admins keep moderation links while points are off", async ({ page }) => {
+  await prepareWorld(page); await withoutWebGL2(page);
+  await page.route("**/api/auth/session", route => route.fulfill({ json: {
+    user: { id: "admin", nickname: "관리개미", email: "admin@example.invalid", role: "admin", profile_setup_required: false }
+  } }));
+  await page.goto("/");
+  await expect(stage(page)).toHaveAttribute("data-renderer", "unsupported");
+  await page.getByRole("button", { name: "메뉴", exact: true }).click();
+  const menu = page.getByRole("dialog", { name: "메뉴", exact: true });
+  await expect(menu.getByRole("link", { name: "내 프로필" })).toHaveAttribute("href", "/profile");
+  await expect(menu.locator(".menu-points")).toContainText("서비스 준비 중");
+  await expect(menu.getByRole("navigation", { name: "관리자" }).getByRole("link")).toHaveCount(4);
 });
 
 test("old preferences cannot change the room, menus or market color setting", async ({ page }) => {
@@ -224,7 +283,9 @@ test("battle uses total counts, avatar moves and survives details, preferences i
   await page.getByRole("button", { name: "등락률 색상 미국식" }).click();
   await expect(page.locator("html")).toHaveAttribute("data-change-color-mode", "us");
   await expect(page.getByRole("button", { name: "등락률 색상 미국식" })).toHaveAttribute("aria-pressed", "true");
-  await page.getByRole("button", { name: "♡ 감정 표현" }).click(); await page.keyboard.press("Escape"); await expect(avatar).toContainText("♡");
+  await page.getByRole("button", { name: "♡ 감정 표현" }).click();
+  await expect(page.locator(".world-panel-menu")).toHaveCount(0);
+  await expect(avatar).toContainText("♡");
 });
 
 for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
@@ -1014,7 +1075,8 @@ test("first visit shows the cookie banner without obsolete setup instructions", 
   await page.keyboard.press("Escape"); await expect(page.locator(".cookie-consent-banner")).toBeVisible();
   await page.locator(".world-index-toggle").click(); await expect(dialog(page)).toBeVisible(); await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "메뉴", exact: false }).first().click();
-  await expect(page.getByRole("heading", { name: "내 개미와 소리" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "개미와 화면 설정" })).toBeVisible();
+  await expect(page.locator(".cookie-consent-banner")).toBeHidden();
   await expect(page.getByRole("note", { name: "초기 설정 안내" })).toHaveCount(0);
 });
 

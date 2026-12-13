@@ -13,7 +13,7 @@ export const metadata: Metadata = buildNoIndexMetadata("내 프로필", "곡소�
 export default async function ProfilePage({
   searchParams
 }: {
-  searchParams?: { next?: string };
+  searchParams?: { next?: string; points?: string };
 }) {
   const user = await getUserFromAuthorization();
   const nextPath = typeof searchParams?.next === "string" && searchParams.next.startsWith("/") ? searchParams.next : null;
@@ -49,7 +49,7 @@ export default async function ProfilePage({
           )}
           <p className="muted">생성을 취소하려면 우상단 로그아웃 버튼을 누르세요.</p>
         </>
-      ) : arePointsEnabled() && <ProfilePoints />}
+      ) : arePointsEnabled() && <ProfilePoints showHistory={searchParams?.points === "history"} />}
       <ProfileForm
         email={user.email}
         initialNickname={user.nickname ?? ""}

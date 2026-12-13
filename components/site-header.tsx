@@ -4,8 +4,7 @@ import { HeaderAccount } from "@/components/auth-controls";
 import { HeaderNavExtras } from "@/components/header-nav-extras";
 import { SiteShareButton } from "@/components/site-share-button";
 
-/** The room already shows the account in its top bar. */
-export function SiteHeader({ account = true }: { account?: boolean }) {
+export function SiteHeader() {
   return (
     <header className="header">
       <div className="header-main">
@@ -25,7 +24,7 @@ export function SiteHeader({ account = true }: { account?: boolean }) {
       </div>
       <div className="header-profile">
         <SiteShareButton />
-        {account && <HeaderAccount />}
+        <HeaderAccount />
       </div>
     </header>
   );

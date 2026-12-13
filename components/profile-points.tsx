@@ -68,9 +68,9 @@ function History({ initial }: { initial: PointHistory }) {
   );
 }
 
-export function ProfilePoints() {
+export function ProfilePoints({ showHistory = false }: { showHistory?: boolean }) {
   const { account, failed, retry } = usePointAccount();
-  const [open, setOpen] = useState<"grades" | "history" | null>(null);
+  const [open, setOpen] = useState<"grades" | "history" | null>(showHistory ? "history" : null);
   if (!account) {
     return (
       <div className="point-card" role="status">

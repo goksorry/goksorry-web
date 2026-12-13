@@ -38,7 +38,9 @@ test("market collection is separate from community policy holds", async ({ page,
   await expect(source).toHaveAttribute("data-policy-state", "inactive");
   await expect(source).toHaveAttribute("title", /수집·분석·표시 범위 확인 중/);
   await expect(source).toHaveAttribute("href", "https://www.tossinvest.com/");
-  await page.getByLabel("출처 기준 안내").click();
+  await page.getByText("데이터 출처와 수집 기준", { exact: true }).click();
+  await expect(source).toBeVisible();
+  await expect(source).toHaveCSS("text-decoration-line", /line-through/);
   await expect(page.locator(".site-footer-info-copy")).toContainText("이용약관을 각각 확인");
 });
 

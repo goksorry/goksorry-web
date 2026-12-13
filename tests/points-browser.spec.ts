@@ -167,6 +167,33 @@ async function checkLayout(page: Page, label: string) {
   expect(overflow, label).toEqual([]);
 }
 
+test("menu prompts guests to sign in and lets a member retry a failed balance lookup", async ({ page }) => {
+  await prepareWorld(page);
+  await page.unroute("**/api/auth/session");
+  let reads = 0;
+  await page.route("**/api/profile/points?summary=1", route => {
+    reads++;
+    return reads === 1 ? route.fulfill({ status: 503, json: {} }) : route.continue();
+  });
+  const trigger = page.getByRole("button", { name: "메뉴", exact: true });
+  const points = page.locator(".menu-points");
+  await page.goto("/");
+  await expect(page.locator(".hd2d-stage")).toHaveAttribute("data-renderer", /^(webgl|unsupported)$/);
+  await trigger.click();
+  await expect(points).toContainText("로그인 후 확인");
+  expect(reads).toBe(0);
+  await login(page, member);
+  await page.reload();
+  await expect(page.locator(".hd2d-stage")).toHaveAttribute("data-renderer", /^(webgl|unsupported)$/);
+  await trigger.click();
+  await expect(points).toContainText("조회 실패");
+  await expect(points).not.toContainText("0P");
+  await points.getByRole("button", { name: "다시 시도" }).click();
+  await expect(points).toContainText("1,000P");
+  await expect(page.locator(".world-account .header-points")).toContainText("1,000P");
+  expect(reads).toBe(2);
+});
+
 for (const width of [1366, 390]) {
   test(`profile, board, comments, room, and ant world at ${width}px`, async ({ page }) => {
     const errors: string[] = [];
@@ -230,6 +257,20 @@ for (const width of [1366, 390]) {
     await page.locator('[data-wall-panel="room"] button').click();
     await expect(page.locator(".world-panel .goksorry-room-entry-main .point-badge").first()).toHaveAccessibleName("20단 전설개미");
     await checkLayout(page, `world-room-${width}`);
+    await page.keyboard.press("Escape");
+    await page.getByRole("button", { name: "메뉴", exact: true }).click();
+    const menu = page.getByRole("dialog", { name: "메뉴", exact: true });
+    await expect(menu.getByRole("link", { name: "내 프로필" })).toHaveAttribute("href", "/profile");
+    await expect(menu.locator(".menu-identity")).toContainText("씨앗수집가");
+    await expect(menu.getByRole("img", { name: "2단 씨앗개미" })).toBeVisible();
+    const points = menu.getByRole("link", { name: /내 포인트/ });
+    await expect(points).toBeInViewport();
+    await expect(points).toContainText("1,000P");
+    await checkLayout(page, `menu-member-${width}`);
+    await points.click();
+    await expect(page).toHaveURL(/\/profile\?points=history/);
+    await expect(page.getByRole("button", { name: "포인트 내역" })).toHaveAttribute("aria-expanded", "true");
+    await expect(page.locator(".point-history li").first()).toContainText("가입 축하");
     expect(errors).toEqual([]);
   });
 }
@@ -323,6 +364,12 @@ test("largest balance fits mobile account slots and the profile", async ({ page 
   await page.unroute("**/api/goksorry-room*");
   await page.goto("/");
   await expect(page.locator(".world-account .point-badge")).toHaveAccessibleName("20단 전설개미");
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.getByRole("button", { name: "메뉴", exact: true }).click();
+  await expect(page.locator(".menu-points")).toContainText("9,223,372,036,854,775,807P");
+  await checkLayout(page, "menu-largest");
+  expect(await page.locator(".world-panel-body").evaluate(node => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(1);
+  await page.keyboard.press("Escape");
   for (const width of [320, 350, 360, 375, 380, 390, 412, 430, 431, 768, 960, 1091, 1280]) {
     await page.setViewportSize({ width, height: 800 });
     await checkLayout(page, `topbar-${width}`);

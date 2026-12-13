@@ -110,26 +110,103 @@ const policyTimestampCopy = (policy: FooterCollectionPolicy | null): string => {
   return `마지막 확인: ${dateFormatter.format(new Date(policy.checkedAt))} · ${policy.refreshHours}시간 캐시 기준 자동 갱신`;
 };
 
+function ServiceInfo() {
+  return <>
+    <p>
+      © 2026 곡소리닷컴. 사이트 코드·디자인 및 자체 작성 콘텐츠에 한해 권리를 가집니다.
+    </p>
+    <p className="muted">
+      외부 게시물의 권리는 각 권리자에게 있습니다. 공개 제목·원문 링크와 분위기 지수를 제공합니다. 본문은 보관·재게시하지 않습니다. 본 서비스는 AI를 활용해 투자 커뮤니티의
+      분위기와 흐름을 분석·정리해 보여주는 참고용 서비스이며, 실제 시장 지수나 공식 통계와는 다른 결과를 표시할 수
+      있습니다. 투자자문 또는 투자 권유를 제공하지 않습니다.
+    </p>
+    <p className="muted">
+      문의: <a href="mailto:admin@goksorry.com">admin@goksorry.com</a>
+    </p>
+  </>;
+}
+
+function SourceInfo({ policy }: { policy: FooterCollectionPolicy | null }) {
+  return <div className="site-footer-info-copy">
+    <p>
+      외부 커뮤니티 수집 여부는 robots.txt와 이용약관을 각각 확인하고, 수집·분석·표시 범위 검토를 함께 반영합니다.
+      취소선이 있는 출처는 수집을 보류한 상태이며 게시판 링크는 계속 제공합니다.
+    </p>
+    <p className="site-footer-info-timestamp">
+      {policyTimestampCopy(policy)}
+    </p>
+  </div>;
+}
+
+function SourceLinks({ collectionPolicy }: { collectionPolicy: FooterCollectionPolicy | null }) {
+  const policyBySourceName = sourceByName(collectionPolicy);
+  return <div className="site-footer-links">
+    {SOURCE_LINKS.map((source) => {
+      const policyState = sourcePolicyState(source, collectionPolicy, policyBySourceName);
+      const className = [
+        "site-footer-source-link",
+        policyState?.inactive ? "site-footer-source-link-inactive" : "",
+        policyState?.detailDisabled ? "site-footer-source-link-detail-disabled" : ""
+      ]
+        .filter(Boolean)
+        .join(" ");
+      const policyDataState = policyState?.inactive
+        ? "inactive"
+        : policyState?.detailDisabled
+          ? "detail-disabled"
+          : policyState
+            ? "active"
+            : "untracked";
+      const policyTitle = policyState?.inactive
+        ? `현재 수집 보류: ${collectionPolicyReasonText(policyState.reason)}${
+            policyState.checkedAt ? ` · ${dateFormatter.format(new Date(policyState.checkedAt))}` : ""
+          }`
+        : policyState?.limitedUse ? "공개 제목만 제한 수집 · 무료·비광고 운영 기준" : undefined;
+
+      return (
+        <a
+          key={source.href}
+          className={className}
+          href={source.href}
+          target="_blank"
+          rel="noreferrer"
+          data-policy-state={policyDataState}
+          title={policyTitle}
+        >
+          {source.label}
+        </a>
+      );
+    })}
+  </div>;
+}
+
+/** Keep collection status and copyright copy identical to the full-page footer. */
+export async function WorldMenuInfo() {
+  const policy = await getFooterCollectionPolicy();
+  return (
+    <div className="world-menu-info">
+      <details>
+        <summary>데이터 출처와 수집 기준</summary>
+        <SourceInfo policy={policy} />
+        <SourceLinks collectionPolicy={policy} />
+      </details>
+      <details>
+        <summary>서비스 안내 및 문의</summary>
+        <ServiceInfo />
+      </details>
+    </div>
+  );
+}
+
 export async function SiteFooter() {
   const collectionPolicy = await getFooterCollectionPolicy();
-  const policyBySourceName = sourceByName(collectionPolicy);
 
   return (
     <footer className="site-footer">
       <div className="site-footer-grid">
         <section className="site-footer-block">
           <h2>곡소리닷컴</h2>
-          <p>
-            © 2026 곡소리닷컴. 사이트 코드·디자인 및 자체 작성 콘텐츠에 한해 권리를 가집니다.
-          </p>
-          <p className="muted">
-            외부 게시물의 권리는 각 권리자에게 있습니다. 공개 제목·원문 링크와 분위기 지수를 제공합니다. 본문은 보관·재게시하지 않습니다. 본 서비스는 AI를 활용해 투자 커뮤니티의
-            분위기와 흐름을 분석·정리해 보여주는 참고용 서비스이며, 실제 시장 지수나 공식 통계와는 다른 결과를 표시할 수
-            있습니다. 투자자문 또는 투자 권유를 제공하지 않습니다.
-          </p>
-          <p className="muted">
-            문의: <a href="mailto:admin@goksorry.com">admin@goksorry.com</a>
-          </p>
+          <ServiceInfo />
         </section>
 
         <section className="site-footer-block">
@@ -148,55 +225,10 @@ export async function SiteFooter() {
               <summary className="site-footer-info-trigger" aria-label="출처 기준 안내">
                 <span aria-hidden="true">i</span>
               </summary>
-              <div className="site-footer-info-copy">
-                <p>
-                  외부 커뮤니티 수집 여부는 robots.txt와 이용약관을 각각 확인하고, 수집·분석·표시 범위 검토를 함께 반영합니다.
-                  취소선이 있는 출처는 수집을 보류한 상태이며 게시판 링크는 계속 제공합니다.
-                </p>
-                <p className="site-footer-info-timestamp">
-                  {policyTimestampCopy(collectionPolicy)}
-                </p>
-              </div>
+              <SourceInfo policy={collectionPolicy} />
             </details>
           </div>
-          <div className="site-footer-links">
-            {SOURCE_LINKS.map((source) => {
-              const policyState = sourcePolicyState(source, collectionPolicy, policyBySourceName);
-              const className = [
-                "site-footer-source-link",
-                policyState?.inactive ? "site-footer-source-link-inactive" : "",
-                policyState?.detailDisabled ? "site-footer-source-link-detail-disabled" : ""
-              ]
-                .filter(Boolean)
-                .join(" ");
-              const policyDataState = policyState?.inactive
-                ? "inactive"
-                : policyState?.detailDisabled
-                  ? "detail-disabled"
-                  : policyState
-                    ? "active"
-                    : "untracked";
-              const policyTitle = policyState?.inactive
-                ? `현재 수집 보류: ${collectionPolicyReasonText(policyState.reason)}${
-                    policyState.checkedAt ? ` · ${dateFormatter.format(new Date(policyState.checkedAt))}` : ""
-                  }`
-                : policyState?.limitedUse ? "공개 제목만 제한 수집 · 무료·비광고 운영 기준" : undefined;
-
-              return (
-                <a
-                  key={source.href}
-                  className={className}
-                  href={source.href}
-                  target="_blank"
-                  rel="noreferrer"
-                  data-policy-state={policyDataState}
-                  title={policyTitle}
-                >
-                  {source.label}
-                </a>
-              );
-            })}
-          </div>
+          <SourceLinks collectionPolicy={collectionPolicy} />
         </section>
       </div>
     </footer>

@@ -8,17 +8,17 @@ export const CHANGE_COLOR_LABELS: Record<ChangeColorMode, string> = {
   hybrid: "하이브리드"
 };
 
-/** The visible label of a 등락률 colour choice: its flag and up/down arrows drawn in that convention's colours. */
+/** Show the convention in words and preview the two fixed palettes. */
 export const renderChangeColorLabel = (mode: ChangeColorMode): ReactNode => {
   if (mode === "hybrid") {
-    return <span className="market-color-label market-color-label-hybrid">🔀</span>;
+    return <span title="국내는 한국식, 미국은 미국식">시장별</span>;
   }
 
   return (
     <span className={`market-color-label market-color-label-${mode}`}>
-      <span className="market-color-flag">{mode === "kr" ? "🇰🇷" : "🇺🇸"}</span>
-      <span className="market-color-arrow market-color-up">↑</span>
-      <span className="market-color-arrow market-color-down">↓</span>
+      <span>{CHANGE_COLOR_LABELS[mode]}</span>
+      <span aria-hidden="true" className="market-color-arrow market-color-up">↑</span>
+      <span aria-hidden="true" className="market-color-arrow market-color-down">↓</span>
     </span>
   );
 };
