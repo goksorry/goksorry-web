@@ -3,7 +3,8 @@ import { createServer } from "node:http";
 let snapshots = new Map();
 let failWrite = false, failRead = false, failFeed = false, failPolicy = false;
 let contentSince = null;
-let aggregateBuckets = [];
+// Buckets a test sets; null serves the ones the collector would have counted from the fixture rows.
+let aggregateBuckets = null;
 let calls = [];
 const makeRows = () => Array.from({ length: 620 }, (_, i) => ({
   post_key: `fixture-${i}`, label: i % 3 === 0 ? "neutral" : i % 3 === 1 ? "bullish" : "bearish",
@@ -11,6 +12,16 @@ const makeRows = () => Array.from({ length: 620 }, (_, i) => ({
   analyzed_at: new Date(Date.now() - 60_000 - i * 1000).toISOString()
 }));
 const symbol = (i) => i >= 500 ? "LATE" : `S${i % 12}`;
+/** The collector's numeric summary of the same rows: page totals come from these, never from the title rows. */
+const makeBuckets = () => {
+  const buckets = new Map();
+  makeRows().forEach((row, i) => {
+    const bucket = buckets.get(symbol(i)) ?? { at: row.analyzed_at, source: "toss_stock_community", market: "us", symbol: symbol(i), bullish: 0, bearish: 0, neutral: 0, score_sum: 0 };
+    bucket[row.label] += 1; if (row.label !== "neutral") bucket.score_sum += row.sentiment_score;
+    buckets.set(symbol(i), bucket);
+  });
+  return [...buckets.values()];
+};
 const policyBlocked = process.env.POLICY_TEST_BLOCKED === "1";
 const server = createServer(async (req, res) => {
   const url = new URL(req.url, "http://127.0.0.1:3101");
@@ -23,7 +34,7 @@ const server = createServer(async (req, res) => {
       failFeed = Boolean(control.failFeed);
       failPolicy = Boolean(control.failPolicy);
       contentSince = typeof control.contentSince === "string" ? control.contentSince : null;
-      aggregateBuckets = Array.isArray(control.aggregateBuckets) ? control.aggregateBuckets : [];
+      aggregateBuckets = Array.isArray(control.aggregateBuckets) ? control.aggregateBuckets : null;
       if (control.reset) { snapshots.clear(); calls = []; }
     }
     return send(200, { snapshots: [...snapshots.values()], calls });
@@ -63,7 +74,12 @@ const server = createServer(async (req, res) => {
   if (table === "detector_status") {
     if (process.env.AGGREGATE_TEST_MODE === "1") return send(200, [{ singleton: true, collector_last_run_at: new Date().toISOString(), collector_errors: 0, llm_degraded: false, collection_policy: { processing_mode: "scoped_titles", sources: ["toss_stock_community", "ppomppu_stock", "blind_stock_invest", "dc_krstock"].map(source_name => ({ source_name, allow_fetch: true, allow_detail: false, postponed: false, reason: "operator_limited_use", display_mode: "titles", content_since: "2026-11-17T04:58:42Z", article_count: 6 })), aggregate_buckets: ["toss_stock_community", "ppomppu_stock", "blind_stock_invest", "dc_krstock"].map(source => ({ at: new Date(Date.now()-60000).toISOString(), source, market: "kr", symbol: null, bullish: 3, bearish: 1, neutral: 2, score_sum: 26 })) } }]);
     const blocked = policyBlocked && !contentSince;
-    return send(200, [{ singleton: true, collector_last_run_at: new Date().toISOString(), collector_errors: 0, llm_degraded: false, collection_policy: { checked_at: new Date().toISOString(), aggregate_buckets: aggregateBuckets, sources: [{ source_name: "toss_stock_community", allow_fetch: !blocked, allow_detail: !blocked && !contentSince, postponed: blocked, reason: blocked ? "terms_review_required" : contentSince ? "reviewed_limited_use" : "reviewed_use", content_since: contentSince, article_count: blocked ? 0 : 620 }] } }]);
+    // Title rows only show for a source reviewed for titles since a date (filterReviewedSourceRows). The open state is the
+    // collector's own: operator_limited_use with its cutoff; `contentSince` switches to a limited review with that cutoff.
+    const review = blocked ? { reason: "terms_review_required", display_mode: "aggregate_only", content_since: null }
+      : contentSince ? { reason: "reviewed_limited_use", display_mode: "titles", content_since: contentSince }
+      : { reason: "operator_limited_use", display_mode: "titles", content_since: "2026-11-17T04:58:42Z" };
+    return send(200, [{ singleton: true, collector_last_run_at: new Date().toISOString(), collector_errors: 0, llm_degraded: false, collection_policy: { checked_at: new Date().toISOString(), aggregate_buckets: aggregateBuckets ?? (policyBlocked ? [] : makeBuckets()), sources: [{ source_name: "toss_stock_community", allow_fetch: !blocked, allow_detail: false, postponed: blocked, ...review, article_count: blocked ? 0 : 620 }] } }]);
   }
   return send(200, []);
 });

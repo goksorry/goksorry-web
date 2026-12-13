@@ -70,7 +70,7 @@ test("wall panels are drawn inside the WebGL scene and each one opens its detail
   await page.goto("/?stock=S3"); await expect(page.locator(".hd2d-stage")).toHaveAttribute("data-renderer", "webgl", { timeout: 45_000 });
   await expect.poll(async () => (await wallMetrics(page)).drawn.feed).not.toBe(before);
   // Clicking the panel's place in the scene opens the matching detail.
-  for (const [id, tab] of [["market", "지수"], ["pierrot", "지수"], ["index", "지수"], ["feed", "피드"], ["room", "곡소리방"]] as const) {
+  for (const [id, tab] of [["market", "지수"], ["pierrot", "지수"], ["index", "지수"], ["feed", "출처"], ["room", "곡소리방"]] as const) {
     const r = (await wallMetrics(page)).rects[id];
     await page.mouse.click(box.x + r.x + r.width / 2, box.y + r.y + r.height / 2);
     await expect(page.getByRole("tab", { name: tab, exact: true })).toHaveAttribute("aria-selected", "true");
@@ -80,7 +80,7 @@ test("wall panels are drawn inside the WebGL scene and each one opens its detail
   const communities = (await wallMetrics(page)).rects.communities, names = ["토스증권", "뽐뿌", "블라인드", "디시 4종"];
   for (const [i, name] of names.entries()) {
     await page.mouse.click(box.x + communities.x + communities.width * (i + .5) / names.length, box.y + communities.y + communities.height * .6);
-    await expect(page.locator('[data-world-panel="detail"]')).toHaveAccessibleName(`${name} · 분위기와 근거`);
+    await expect(page.locator('[data-world-panel="detail"]')).toHaveAccessibleName(`${name} · 분위기와 출처`);
     await page.keyboard.press("Escape"); await expect(page.getByRole("dialog")).toHaveCount(0);
   }
 });
