@@ -141,7 +141,8 @@ export function ProfileForm({
 
       const destination = typeof nextPath === "string" && nextPath.startsWith("/") ? nextPath : "/profile";
       router.replace(destination);
-      if (destination === "/profile") {
+      // A return path can leave the pre-signup profile in the router cache.
+      if (profileSetupRequired || destination === "/profile") {
         router.refresh();
       }
     } catch (submitError) {

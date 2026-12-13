@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { redirect } from "next/navigation";
 import { GoogleSignInButton } from "@/components/google-sign-in-button";
 import { ProfileForm } from "@/components/profile-form";
 import { ProfilePoints } from "@/components/profile-points";
@@ -14,6 +15,7 @@ export default async function ProfilePage({
 }: {
   searchParams?: { next?: string; points?: string };
 }) {
+  if (searchParams?.points === "history") redirect("/profile/points");
   const user = await getUserFromAuthorization();
   const nextPath = typeof searchParams?.next === "string" && searchParams.next.startsWith("/") ? searchParams.next : null;
   const profileCallbackUrl = nextPath ? `/profile?next=${encodeURIComponent(nextPath)}` : "/profile";
@@ -46,7 +48,7 @@ export default async function ProfilePage({
           </p>
           <p className="muted">생성을 취소하려면 우상단 로그아웃 버튼을 누르세요.</p>
         </>
-      ) : <ProfilePoints showHistory={searchParams?.points === "history"} />}
+      ) : <ProfilePoints />}
       <ProfileForm
         email={user.email}
         initialNickname={user.nickname ?? ""}

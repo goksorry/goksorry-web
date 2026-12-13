@@ -14,8 +14,8 @@ type PointState = {
 const PointContext = createContext<PointState>({ account: null, failed: false, retry: () => {} });
 export const usePointAccount = () => useContext(PointContext);
 
-// Share one private read between the account slot and profile card. Never
-// put balances in the NextAuth token or the persisted session hint.
+// Share a single private read with the header. Fetch transactions only on the
+// management page. Never persist balances in the token or session hint.
 export function PointAccountProvider({ children }: { children: ReactNode }) {
   const { data: session } = useSession();
   const memberId = session?.user?.profile_setup_required === false ? session.user.id : null;
@@ -35,7 +35,7 @@ export function PointAccountProvider({ children }: { children: ReactNode }) {
       if (!memberId || busy || document.hidden) return;
       busy = true;
       try {
-        const response = await fetch(pathname === "/profile" ? "/api/profile/points" : "/api/profile/points?summary=1",
+        const response = await fetch(pathname === "/profile/points" ? "/api/profile/points" : "/api/profile/points?summary=1",
           { cache: "no-store", signal });
         const data = response.ok ? await response.json() : null;
         if (!signal.aborted) setState({ id: memberId, data });

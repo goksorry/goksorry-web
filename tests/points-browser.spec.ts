@@ -87,7 +87,9 @@ test("setup gate, double submit, stale session after withdrawal, and rejoin", as
   await login(page, newcomer);
   const { request } = page;
   expect((await request.get(profilePath)).status()).toBe(403);
-  await page.goto("/profile");
+  await page.goto("/profile/points");
+  await expect(page).toHaveURL(/\/profile\?next=/);
+  expect(new URL(page.url()).searchParams.get("next")).toBe("/profile/points");
   await expect(page.getByRole("heading", { name: "계정 생성" })).toBeVisible();
   await expect(page.locator(".point-welcome")).toContainText("1,000P");
   await expect(page.locator(".point-badge, .header-points")).toHaveCount(0);
@@ -135,7 +137,7 @@ test("database author grades agree with profile at every boundary", async () => 
 async function checkLayout(page: Page, label: string) {
   await page.evaluate(() => document.fonts.ready);
   const overflow = await page.evaluate(() => {
-    const elements = document.querySelectorAll("html, .world-topbar, .header-points, .point-badge, .point-card, .point-grades, .point-history, .header-auth-shell");
+    const elements = document.querySelectorAll("html, .world-topbar, .header-points, .point-badge, .point-card, .point-grade-dialog, .point-grades, .point-history, .header-auth-shell");
     const failures = [...elements].filter((el) => el.clientWidth > 0 && el.scrollWidth > el.clientWidth + 1)
       .map((el) => [el.className || el.tagName, el.scrollWidth, el.clientWidth]);
     for (const child of document.querySelectorAll(".header-points > span, .point-badge")) {
@@ -189,6 +191,27 @@ test("menu prompts guests to sign in and lets a member retry a failed balance lo
   expect(reads).toBe(2);
 });
 
+test("old history links reach the points page, and guests see only the login prompt", async ({ page }) => {
+  const reads: string[] = [];
+  page.on("request", request => {
+    if (new URL(request.url()).pathname === profilePath) reads.push(request.url());
+  });
+  await page.goto("/profile?points=history");
+  await expect(page).toHaveURL("/profile/points");
+  await expect(page.getByRole("heading", { name: "포인트 관리" })).toBeVisible();
+  await expect(page.locator("main").getByRole("button", { name: /로그인/ })).toBeVisible();
+  await expect(page.locator(".point-balance, .point-history, .point-grades")).toHaveCount(0);
+  expect(reads).toEqual([]);
+  await login(page, member);
+  await page.goto("/profile?points=history");
+  await expect(page).toHaveURL("/profile/points");
+  await expect(page.locator(".point-history li")).toContainText("가입 축하");
+  await page.locator("main").getByRole("link", { name: "내 프로필" }).click();
+  await expect(page).toHaveURL("/profile");
+  await expect(page.locator(".point-summary .point-balance")).toHaveText("1,000 P");
+  await expect(page.locator(".point-history")).toHaveCount(0);
+});
+
 test("admins see their own points alongside profile and moderation links", async ({ page }) => {
   const admin = "10000000-0000-4000-8000-000000000007";
   sql(`insert into profiles(id,email,google_sub,nickname,role,nickname_confirmed_at,age_confirmed_at,terms_agreed_at,privacy_agreed_at)
@@ -211,19 +234,51 @@ for (const width of [1366, 390]) {
     page.on("pageerror", (error) => errors.push(error.message));
     await page.setViewportSize({ width, height: 844 });
     await login(page, member);
+    const reads: string[] = [];
+    page.on("request", request => {
+      const url = new URL(request.url());
+      if (url.pathname === profilePath) reads.push(url.search);
+    });
     await page.goto("/profile");
     await expect(page.locator(".header-points:visible .point-badge")).toHaveAccessibleName("2단 씨앗개미");
     const card = page.locator(".point-card");
     await expect(card.locator(".point-balance")).toHaveText("1,000 P");
+    await expect(card.locator(".point-badge")).toHaveAccessibleName("2단 씨앗개미");
+    await expect(page.locator(".point-history, .point-grade-dialog, .point-meter, .point-next")).toHaveCount(0);
+    await checkLayout(page, `summary-${width}`);
+    expect(reads).toEqual(["?summary=1"]);
+    await card.getByRole("link", { name: "포인트 관리" }).click();
+    await expect(page).toHaveURL("/profile/points");
+    await expect(page.getByRole("heading", { name: "포인트 관리" })).toBeVisible();
+    await expect(page.locator("main form")).toHaveCount(0);
+    await expect(card.locator(".point-history li")).toContainText("가입 축하");
+    expect(reads).toEqual(["?summary=1", ""]);
     await expect(card.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "100");
     await expect(card).toContainText("다음 등급 새싹개미까지 1P");
-    await checkLayout(page, `profile-${width}`);
-    await page.getByRole("button", { name: "전체 등급표" }).click();
-    await expect(card.locator("li")).toHaveCount(20);
-    await expect(card.locator("li[aria-current]")).toContainText("씨앗개미");
-    await expect(card.locator("li").last()).toContainText("100억P 이상");
+    await checkLayout(page, `management-${width}`);
+    const openGrades = page.getByRole("button", { name: "전체 등급표" });
+    const grades = page.getByRole("dialog", { name: "전체 등급표" });
+    await openGrades.click();
+    const close = grades.getByRole("button", { name: "등급표 닫기" });
+    await expect(close).toBeFocused();
+    await expect(grades.getByRole("listitem")).toHaveCount(20);
+    await expect(grades.locator("[aria-current]")).toContainText("씨앗개미");
+    await expect(grades.locator("[aria-current]")).toBeInViewport();
+    await expect(grades.getByRole("listitem").last()).toContainText("100억P 이상");
     await checkLayout(page, `grades-${width}`);
-    await page.getByRole("button", { name: "포인트 내역" }).click();
+    await page.keyboard.press("Tab");
+    await expect(grades.getByRole("list")).toBeFocused();
+    await page.keyboard.press("End");
+    await expect(grades.getByRole("listitem").last()).toBeInViewport();
+    await expect(close).toBeInViewport();
+    await page.keyboard.press("Escape");
+    await expect(grades).toBeHidden();
+    await expect(openGrades).toBeFocused();
+    await openGrades.click();
+    await expect(grades.locator("[aria-current]")).toBeInViewport();
+    await page.mouse.click(4, 4);
+    await expect(grades).toBeHidden();
+    await expect(page).toHaveURL("/profile/points");
     await expect(card.locator(".point-history li")).toContainText("가입 축하");
     await expect(card.locator(".point-history time")).toHaveAttribute("datetime", /T/);
     await expect(card.locator(".point-history li")).toContainText("+1,000P잔액 1,000P");
@@ -279,8 +334,8 @@ for (const width of [1366, 390]) {
     await expect(points).toContainText("1,000P");
     await checkLayout(page, `menu-member-${width}`);
     await points.click();
-    await expect(page).toHaveURL(/\/profile\?points=history/);
-    await expect(page.getByRole("button", { name: "포인트 내역" })).toHaveAttribute("aria-expanded", "true");
+    await expect(page).toHaveURL("/profile/points");
+    await expect(page.getByRole("heading", { name: "포인트 내역" })).toBeVisible();
     await expect(page.locator(".point-history li").first()).toContainText("가입 축하");
     expect(errors).toEqual([]);
   });
@@ -316,26 +371,36 @@ test("public reads and newly posted responses expose only the current grade", as
 test("visible balance, promotion, demotion, history paging and top rank on narrow screens", async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 800 });
   await login(page, member);
-  await page.goto("/profile");
+  await page.goto("/profile/points");
   const card = page.locator(".point-card");
-  await expect(card.locator(".point-badge")).toHaveAccessibleName("2단 씨앗개미");
+  await expect(card.locator(".point-standing .point-badge")).toHaveAccessibleName("2단 씨앗개미");
   sql(`select apply_point_transaction('${member}','prediction_reward',1,'promote')`);
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
-  await expect(card.locator(".point-badge")).toHaveAccessibleName("3단 새싹개미");
+  await expect(card.locator(".point-standing .point-badge")).toHaveAccessibleName("3단 새싹개미");
   await expect(page.locator(".header-points:visible .point-badge")).toHaveAccessibleName("3단 새싹개미");
   sql(`select apply_point_transaction('${member}','updown_entry',-1001,'spend')`);
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
-  await expect(card.locator(".point-badge")).toHaveAccessibleName("1단 꼬마개미");
+  await expect(card.locator(".point-standing .point-badge")).toHaveAccessibleName("1단 꼬마개미");
   await expect(card.locator(".point-balance")).toHaveText("0 P");
   sql(`select apply_point_transaction('${member}','prediction_reward',1,'win-'||n) from generate_series(1,20) n`);
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
   await expect(card.locator(".point-balance")).toHaveText("20 P");
-  await card.getByRole("button", { name: "포인트 내역" }).click();
-  await expect(card.locator("li")).toHaveCount(20);
+  await expect(card.locator(".point-history li")).toHaveCount(20);
   await card.getByRole("button", { name: "이전 내역 더 보기" }).click();
-  await expect(card.locator("li")).toHaveCount(23);
-  await expect(card.locator("li").nth(20)).toContainText("-1,001P잔액 0P");
-  await expect(card.locator("li").last()).toContainText("가입 축하");
+  await expect(card.locator(".point-history li")).toHaveCount(23);
+  const openGrades = card.getByRole("button", { name: "전체 등급표" });
+  const dialog = page.getByRole("dialog", { name: "전체 등급표" });
+  await page.evaluate(() => window.scrollTo(0, 80));
+  // Use pointer coordinates so Playwright does not scroll the trigger into view before clicking.
+  const box = (await openGrades.boundingBox())!;
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole("button", { name: "등급표 닫기" }).click();
+  await expect(dialog).toBeHidden();
+  expect(await page.evaluate(() => window.scrollY)).toBe(80);
+  await expect(card.locator(".point-history li")).toHaveCount(23);
+  await expect(card.locator(".point-history li").nth(20)).toContainText("-1,001P잔액 0P");
+  await expect(card.locator(".point-history li").last()).toContainText("가입 축하");
   await checkLayout(page, "history-360");
   await page.goto(`/community/free/${post}`);
   await expect(page.locator(".community-comment-meta .point-badge").first()).toHaveAccessibleName("1단 꼬마개미");
@@ -343,26 +408,36 @@ test("visible balance, promotion, demotion, history paging and top rank on narro
   await page.reload();
   await expect(page.locator(".community-comment-meta .point-badge").first()).toHaveAccessibleName("2단 씨앗개미");
   await login(page, author);
-  await page.goto("/profile");
+  await page.goto("/profile/points");
   await expect(card.locator(".point-balance")).toContainText("9,223,372,036,854,775,807");
   await expect(card.locator(".point-next")).toContainText("최고 등급");
-  await checkLayout(page, "max-360");
-  await card.getByRole("button", { name: "포인트 내역" }).click();
+  await expect(card.locator(".point-history li").first()).toContainText("9,223,372,036,854,775,807P");
   await checkLayout(page, "max-history-360");
+  await page.setViewportSize({ width: 320, height: 568 });
+  await openGrades.click();
+  await expect(dialog.locator("[aria-current]")).toContainText("전설개미");
+  await expect(dialog.locator("[aria-current]")).toBeInViewport({ ratio: .95 });
+  await checkLayout(page, "grades-320");
+  await dialog.getByRole("button", { name: "등급표 닫기" }).click();
 });
 
 test("real signup form gives exactly one welcome receipt and updates the account slot", async ({ page }) => {
   const applicant = "10000000-0000-4000-8000-000000000004";
   await login(page, applicant);
-  await page.goto("/profile");
+  await page.goto("/profile/points");
+  await expect(page.getByRole("heading", { name: "계정 생성" })).toBeVisible();
   await page.getByRole("textbox", { name: "닉네임", exact: true }).fill("가입테스트");
   await page.getByRole("button", { name: "닉네임 중복확인" }).click();
   await page.getByText("필수 사항 전체 동의").click();
   await page.getByRole("button", { name: "가입 완료" }).click();
+  await expect(page).toHaveURL("/profile/points");
+  await expect(page.locator(".point-history li")).toContainText("가입 축하");
   await expect(page.locator(".point-balance")).toHaveText("1,000 P");
   await expect(page.locator(".header-points:visible .point-badge")).toHaveAccessibleName("2단 씨앗개미");
   await expect(page.locator(".point-welcome")).toHaveCount(0);
   expect(sql(`select count(*) from point_transactions where profile_id = '${applicant}'`)).toBe("1");
+  await page.locator("main").getByRole("link", { name: "내 프로필" }).click();
+  await expect(page.locator(".point-summary .point-balance")).toHaveText("1,000 P");
   await page.getByRole("button", { name: "회원탈퇴" }).click();
   await page.getByRole("button", { name: "정말 탈퇴합니다" }).click();
   await expect.poll(() => sql(`select count(*) from point_accounts where profile_id='${applicant}'`)).toBe("0");
@@ -424,13 +499,17 @@ test("new comments, room posts and replies render the member badge immediately",
   await checkLayout(page, "new-reply-375");
 });
 
-test("a failed private request can be retried and signing out clears the balance", async ({ page }) => {
+test("failed summary and history reads can be retried and signing out clears the balance", async ({ page }) => {
   await login(page, member);
-  await page.route("**/api/profile/points", (route) => route.fulfill({ status: 503, json: {} }), { times: 1 });
+  await page.route("**/api/profile/points?summary=1", (route) => route.fulfill({ status: 503, json: {} }), { times: 1 });
   await page.goto("/profile");
   await expect(page.locator(".header-points")).toHaveCount(0);
   await page.getByRole("button", { name: "다시 시도" }).click();
   await expect(page.locator(".point-balance")).toHaveText("1,000 P");
+  await page.route("**/api/profile/points", (route) => route.fulfill({ status: 503, json: {} }), { times: 1 });
+  await page.getByRole("link", { name: "포인트 관리" }).click();
+  await page.getByRole("button", { name: "다시 시도" }).click();
+  await expect(page.locator(".point-history li").first()).toContainText("잔액 1,000P");
   await page.getByRole("button", { name: "로그아웃" }).first().click();
   await expect(page.locator(".point-card, .header-points")).toHaveCount(0);
   await expect.poll(async () => (await page.request.get(profilePath)).status()).toBe(401);

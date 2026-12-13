@@ -76,7 +76,7 @@ function MenuAccount({ color }: { color: string }) {
         : <GoogleSignInButton label="구글 로그인" callbackUrl={window.location.pathname + window.location.search} />)}
     </div>
     {member && account ? (
-      <Link href="/profile?points=history" className="menu-points">
+      <Link href="/profile/points" className="menu-points">
         {pointsLabel}
         <strong data-long={account.balance.length > 12}>{formatPoints(account.balance)}P</strong>
         <span className="menu-history">내역 보기 <span aria-hidden="true">›</span></span>

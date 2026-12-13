@@ -90,7 +90,28 @@
 .point-welcome { display: flex; align-items: center; gap: .8rem; line-height: 1.6; }
 .point-welcome .point-ant { height: 2.6rem; }
 .point-card h2 { margin: 0; color: var(--ink-soft); font-size: .92rem; }
-.point-standing, .point-standing > div, .point-meter, .point-actions {
+.point-heading, .point-heading a, .point-load-status {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0 .5rem;
+  justify-content: space-between;
+}
+.point-heading h1 { margin: 0; }
+.point-heading a {
+  min-height: 44px;
+  color: var(--ink-soft);
+  font-size: .9rem;
+  font-weight: 600;
+}
+.point-heading a span { font: 1.35rem/1 var(--site-font); }
+.point-summary { padding: 0 1rem .9rem; }
+.point-summary .point-standing { margin: 0; font-size: 1rem; }
+.point-summary .point-balance { font-size: 1.25rem; }
+.point-summary .point-standing .point-badge { font-size: .88rem; }
+.point-load-status { min-height: 2rem; color: var(--ink-soft); font-size: .9rem; }
+.point-load-status button { min-height: 44px; }
+.point-standing, .point-standing > div, .point-meter {
   display: flex;
   align-items: center;
   gap: .6rem;
@@ -123,42 +144,80 @@
 }
 .point-meter b, .point-next { font-size: .88rem; }
 .point-next { margin: .25rem 0 1rem; color: var(--ink-soft); }
-.point-actions > button {
-  flex: 1;
-  padding-inline: .25rem;
+.point-card:has(.point-grade-trigger) { padding-top: .3rem; }
+.point-grade-trigger, .point-grade-dialog button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   min-height: 44px;
-  font-size: .9rem;
+  padding: 0;
+  background: none;
+  border: 0;
+  color: var(--ink-soft);
+  font: 600 .9rem var(--site-font);
 }
-.point-actions > button::after {
-  content: "";
-  display: inline-block;
-  width: .42em;
-  height: .42em;
-  margin: 0 0 .2em .65em;
-  border-right: 1.5px solid;
-  border-bottom: 1.5px solid;
-  transform: rotate(45deg);
+.point-grade-trigger { gap: .5rem; color: var(--point-color); }
+.point-grade-trigger span { font: 1.35rem/1 var(--site-font); }
+.point-grade-trigger:hover { text-decoration: underline; }
+.point-card .point-history-title { padding-top: 1rem; border-top: 1px solid var(--line); color: var(--ink); }
+
+/* The main scroll container moves from the document to the content column on desktop. */
+:root:has(.point-grade-dialog[open]),
+:root .default-chat-content:has(.point-grade-dialog[open]) { overflow: hidden; }
+.point-grade-dialog {
+  width: min(30rem, calc(100% - 1.5rem));
+  max-height: min(90dvh, 52rem);
+  margin: auto;
+  padding: 0;
+  border: 1px solid var(--button-line);
+  border-radius: var(--radius-panel);
+  color: var(--ink);
+  background: var(--panel);
+  box-shadow: 0 16px 64px #0008;
+  overflow: hidden;
 }
-.point-actions > button[aria-expanded=true] { background: var(--button-bg); color: var(--button-ink); }
-.point-actions > button[aria-expanded=true]::after { transform: rotate(225deg); margin-bottom: 0; }
+.point-grade-dialog[open] { display: flex; flex-direction: column; }
+.point-grade-dialog::backdrop { background: var(--modal-backdrop); }
+.point-grade-dialog .point-heading { padding: .4rem .45rem .4rem 1rem; flex: none; }
+.point-grade-dialog h2 { color: var(--ink); font-size: 1.1rem; }
+.point-grade-dialog button { width: 44px; font-size: 1.1rem; }
+.point-grade-dialog button:hover { background: var(--panel-elevated); }
+.point-grade-columns {
+  display: flex;
+  justify-content: space-between;
+  padding: .55rem 1rem;
+  color: var(--ink-soft);
+  background: var(--panel-elevated);
+  font-size: .8rem;
+}
+.point-grades { overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+.point-grades:focus-visible { outline: 2px solid var(--point-color); outline-offset: -2px; }
 .point-grades, .point-history ol {
   padding: 0;
-  margin: .85rem 0 0;
+  margin: 0;
   list-style: none;
   color: var(--ink-soft);
   font-size: .84rem;
 }
 .point-grades li {
+  font-size: .88rem;
   display: grid;
-  grid-template-columns: 3.5rem max-content 1fr;
+  grid-template-columns: 3.5rem max-content minmax(0, 1fr);
   align-items: center;
   gap: .45rem;
-  padding: .5rem;
+  padding: .43rem 1rem;
   border-bottom: 1px solid var(--line);
 }
 .point-grades li[aria-current] {
   background: color-mix(in srgb, var(--point-color) 18%, transparent);
   box-shadow: inset 3px 0 var(--point-color);
+}
+.point-grades small {
+  margin-left: .35rem;
+  padding: .12rem .3rem;
+  color: #162229;
+  background: var(--point-color);
+  border-radius: .25rem;
 }
 .point-grades li > span:last-child { text-align: right; word-break: keep-all; }
 .point-history li {
@@ -192,7 +251,8 @@
   .header-points { font-size: .74rem; }
   .community-post-author:has(.point-badge) { justify-content: flex-start; }
   .goksorry-room-meta:has(.point-badge) { flex-wrap: wrap; row-gap: .12rem; }
-  .point-grades li { font-size: .78rem; gap: .32rem; padding-inline: .25rem; }
+  .point-grades li { font-size: .86rem; gap: .32rem; padding-inline: .75rem; }
+  .point-grade-columns { padding-inline: .75rem; }
   .point-history time, .point-history span { font-size: .76rem; }
   .point-history li[data-long=true] { grid-template-columns: 1fr; }
   .point-history li[data-long=true] b { grid-column: auto; grid-row: auto; }
