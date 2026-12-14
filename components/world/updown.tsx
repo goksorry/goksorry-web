@@ -2,13 +2,17 @@
 
 import Link from "next/link";
 import { useSession } from "next-auth/react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEvent } from "react";
 import { GoogleSignInButton } from "@/components/google-sign-in-button";
 import { usePointAccount } from "@/components/point-account";
 import { formatPoints } from "@/lib/points";
 import {
-  updownStakeOptions, UPDOWN_MIN_STAKE, type UpdownEntry, type UpdownSide, type UpdownState, type UpdownTargetState
+  hasDueUpdownResult, latestUpdownResults, unseenUpdownResults, updownStakeOptions, UPDOWN_MIN_STAKE,
+  type UpdownResult, type UpdownSide, type UpdownState, type UpdownTargetState
 } from "@/lib/updown";
+import { dayLabel, remaining, SIDE, timeLabel } from "./updown-format";
+import { UpdownResults } from "./updown-results";
+import { markUpdownSeen, readUpdownSeen } from "./updown-seen";
 import { WorldPanel, type PanelOrigin } from "./world-panel";
 import "./updown.css";
 
@@ -70,31 +74,9 @@ export function useUpdown() {
     refreshPoints.current();
   }, [balance, shown]);
   return {
-    signedIn, member: !!memberId, state: active?.state ?? null, failed: active?.state === null,
+    signedIn, memberId, state: active?.state ?? null, failed: active?.state === null,
     reload: useCallback(() => setRevision((value) => value + 1), []), act
   };
-}
-
-const SIDE = { up: { label: "상승", mark: "▲" }, down: { label: "하락", mark: "▼" } } as const;
-// Korea has no daylight saving time, so a fixed offset gives the wall clock.
-const korean = (time: number | string) => new Date((typeof time === "string" ? Date.parse(time) : time) + 9 * 3_600_000).toISOString();
-const dayLabel = (day: string) =>
-  `${Number(day.slice(5, 7))}/${Number(day.slice(8, 10))}(${"일월화수목금토"[new Date(`${day.slice(0, 10)}T00:00:00Z`).getUTCDay()]})`;
-const timeLabel = (iso: string) => { const local = korean(iso); return `${dayLabel(local)} ${local.slice(11, 16)}`; };
-
-function remaining(until: string, now: number) {
-  const minutes = Math.floor((Date.parse(until) - now) / 60_000);
-  if (minutes < 1) return "곧 마감";
-  if (minutes < 60) return `${minutes}분 남음`;
-  const hours = Math.floor(minutes / 60);
-  return hours < 24 ? `${hours}시간 ${minutes % 60}분 남음` : `${Math.floor(hours / 24)}일 ${hours % 24}시간 남음`;
-}
-
-function resultText(entry: UpdownEntry) {
-  const day = dayLabel(entry.round_date);
-  if (entry.status === "won") return `${day} 적중 · +${formatPoints(entry.payout)}P`;
-  if (entry.status === "lost") return `${day} 실패 · −${formatPoints(entry.stake)}P`;
-  return `${day} 환불 · ${formatPoints(entry.payout)}P 돌려받음`;
 }
 
 // The row never changes size: the first press arms a side in place, the second
@@ -130,35 +112,53 @@ function TargetRow({ target, stake, now, act }: {
     <div className="updown-row-head">
       <h3 id={heading}>{target.label}</h3>
       {target.streak >= 2 && <span className="updown-streak">{target.streak}연속 적중 중</span>}
-      {round && <span className="updown-when">{dayLabel(round.round_date)} 종가 · {entry ? "참여 완료" : remaining(round.closes_at, now)}</span>}
+      {round && <p className="updown-when"><span>{dayLabel(round.round_date)} 종가</span><span>{entry ? "참여 완료" : remaining(round.closes_at, now)}</span></p>}
     </div>
     {!round ? <p className="updown-slot">열린 회차가 없습니다.</p>
-      : entry ? <p className="updown-slot updown-mine"><b>{SIDE[entry.side].mark} {SIDE[entry.side].label}</b>에 {formatPoints(entry.stake)}P · {timeLabel(entry.settles_at)} 이후 결과</p>
+      : entry ? <p className="updown-slot updown-mine"><b>{SIDE[entry.side].mark} {SIDE[entry.side].label}에 {formatPoints(entry.stake)}P</b><span>{timeLabel(entry.settles_at)} 이후 결과</span></p>
       : !stake ? <p className="updown-slot">{formatPoints(UPDOWN_MIN_STAKE * 5n)}P 이상 있어야 참여할 수 있어요.</p>
       : <div className="updown-sides" role="group" aria-label={`${target.label} 방향`}
           onBlur={(event) => { if (!busy && !event.currentTarget.contains(event.relatedTarget)) setArmed(null); }}>
         {(["up", "down"] as const).map((side) => (
           <button key={side} type="button" data-armed={armed === side || undefined} disabled={busy} onClick={() => press(side)}>
-            {armed === side
-              ? (busy ? "참여하는 중…" : `${SIDE[side].label}에 ${formatPoints(stake)}P 확정`)
-              : <><span aria-hidden="true">{SIDE[side].mark}</span>{SIDE[side].label}</>}
+            {armed !== side ? <><span aria-hidden="true">{SIDE[side].mark}</span>{SIDE[side].label}</>
+              : busy ? "참여하는 중…"
+              : <><span>{SIDE[side].label}에 </span><span>{formatPoints(stake)}P 확정</span></>}
           </button>
         ))}
       </div>}
     {error && <p className="updown-error" role="alert">{error}</p>}
     {target.waiting.map((waiting) => (
-      <p key={waiting.round_date} className="updown-line updown-waiting">
+      <p key={waiting.round_date} className="updown-waiting">
         {dayLabel(waiting.round_date)} 회차 · {SIDE[waiting.side].label} {formatPoints(waiting.stake)}P · {timeLabel(waiting.settles_at)} 이후 결과
       </p>
     ))}
-    {target.last && <p className="updown-line updown-result" data-status={target.last.status}>지난 결과 · {resultText(target.last)}</p>}
   </li>;
+}
+
+/**
+ * The results to show before the entries. Undefined until the state can be
+ * trusted: a cached state whose entries are due waits for the fresh one, so
+ * the dialog never jumps from the entries to a result. Decided once per opening.
+ */
+function useOpeningResults(memberId: string | null, state: UpdownState | null) {
+  const opened = useRef({ state, at: Date.now() });
+  const [results, setResults] = useState<UpdownResult[]>();
+  useLayoutEffect(() => {
+    if (results || !memberId || !state) return;
+    if (state === opened.current.state && hasDueUpdownResult(state, opened.current.at)) return;
+    const unseen = unseenUpdownResults(state, readUpdownSeen(memberId));
+    markUpdownSeen(memberId, unseen);
+    setResults(unseen);
+  }, [results, memberId, state]);
+  return [results, setResults] as const;
 }
 
 type Updown = ReturnType<typeof useUpdown>;
 
 export function UpdownPanel({ updown, origin, onClose }: { updown: Updown; origin: PanelOrigin | null; onClose: () => void }) {
-  const { signedIn, member, state, failed, reload, act } = updown;
+  const { signedIn, memberId, state, failed, reload, act } = updown;
+  const [results, setResults] = useOpeningResults(memberId, state);
   const [now, setNow] = useState(() => Date.now());
   const [reliefBusy, setReliefBusy] = useState(false);
   const [reliefError, setReliefError] = useState("");
@@ -189,19 +189,31 @@ export function UpdownPanel({ updown, origin, onClose }: { updown: Updown; origi
     if (message) setReliefError(message);
   };
 
+  const latest = state ? latestUpdownResults(state) : [];
+  // The pressed button disappears with its view, so the dialog takes the focus.
+  const show = (next: UpdownResult[]) => (event: MouseEvent<HTMLButtonElement>) => {
+    const panel = event.currentTarget.closest<HTMLElement>("[data-world-panel]");
+    setResults(next);
+    panel?.focus();
+    panel?.querySelector(".world-panel-body")?.scrollTo(0, 0);
+  };
+
   return <WorldPanel title="주가 업다운" name="updown" modal origin={origin} side="center" onClose={onClose}>
-    <div className="updown">
-      <p className="updown-lead">다음 종가가 전 거래일 종가보다 오를지 내릴지 맞혀 보세요. 맞히면 건 포인트의 2배를 받아요.</p>
+    {results?.length ? <UpdownResults results={results} onNext={show([])} /> : <div className="updown">
+      <p className="updown-lead">다음 종가가 전 거래일보다 오를까요, 내릴까요?<br />맞히면 건 포인트의 2배를 받아요.</p>
       {!signedIn ? <div className="updown-gate">
         <p>로그인하고 가입을 완료하면 1,000P로 참여할 수 있어요.</p>
         <GoogleSignInButton label="구글 로그인" callbackUrl={window.location.pathname + window.location.search} />
-      </div> : !member ? <div className="updown-gate">
+      </div> : !memberId ? <div className="updown-gate">
         <p>가입을 완료하면 1,000P로 참여할 수 있어요.</p>
         <Link href="/profile">가입 완료하기</Link>
-      </div> : !state ? <p className="updown-status" role="status">
-        {failed ? <>업다운을 불러오지 못했습니다. <button type="button" onClick={reload}>다시 시도</button></> : "불러오는 중…"}
+      </div> : !state || !results ? <p className="updown-status" role="status">
+        {failed ? <>업다운을 불러오지 못했습니다. <button type="button" onClick={reload}>다시 시도</button></> : state ? "결과를 확인하는 중…" : "불러오는 중…"}
       </p> : <>
-        <p className="updown-balance">내 포인트 <strong>{formatPoints(state.balance)}P</strong></p>
+        <div className="updown-account">
+          <p className="updown-balance">내 포인트 <strong>{formatPoints(state.balance)}P</strong></p>
+          {latest.length > 0 && <button type="button" onClick={show(latest)}>지난 결과</button>}
+        </div>
         {state.relief ? <div className="updown-relief">
           <p>잔액이 100P 미만이에요. 하루 한 번 100P까지 채워 드려요.</p>
           <button type="button" disabled={reliefBusy} onClick={claim}>{reliefBusy ? "받는 중…" : `${formatPoints(state.relief)}P 받기`}</button>
@@ -217,7 +229,7 @@ export function UpdownPanel({ updown, origin, onClose }: { updown: Updown; origi
               </button>
             ))}
           </div>
-          <p className="updown-hint">방향을 누르고 한 번 더 누르면 참여해요. 참여한 뒤에는 변경하거나 취소할 수 없어요.</p>
+          <p className="updown-hint">방향을 두 번 누르면 참여해요. 참여 후에는 변경하거나 취소할 수 없어요.</p>
         </div>}
         <ul className="updown-list">
           {state.targets.map((target) => (
@@ -225,7 +237,7 @@ export function UpdownPanel({ updown, origin, onClose }: { updown: Updown; origi
           ))}
         </ul>
       </>}
-      <details className="updown-rules" open={!member}>
+      <details className="updown-rules" open={!memberId}>
         <summary>규칙</summary>
         <ul>
           <li>대상마다 하루 한 번 참여해요. 한 번에 10P부터 잔액의 20%까지 걸 수 있어요.</li>
@@ -236,6 +248,6 @@ export function UpdownPanel({ updown, origin, onClose }: { updown: Updown; origi
         </ul>
       </details>
       <p className="world-footnote">실제 거래나 투자 권유가 아닙니다. 포인트는 현금으로 바꾸거나 다른 회원에게 줄 수 없습니다. 결과는 정산 시점에 확인한 시세로 정합니다.</p>
-    </div>
+    </div>}
   </WorldPanel>;
 }

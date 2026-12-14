@@ -42,6 +42,13 @@ export const CLIENT_PERSISTENCE_DEFINITIONS = {
     label: "개미 월드 효과음 설정",
     description: "개미 월드 효과음의 음소거 상태를 저장합니다. 기본은 무음입니다."
   },
+  updownSeen: {
+    kind: "localStorage",
+    key: "goksorry-updown-seen",
+    category: "essential",
+    label: "주가 업다운 결과 확인 기록",
+    description: "이미 본 주가 업다운 결과를 다시 띄우지 않도록 회원 식별자와 대상별 마지막 확인 날짜를 저장합니다."
+  },
   cookieConsent: {
     kind: "cookie",
     key: "goksorry-cookie-consent",

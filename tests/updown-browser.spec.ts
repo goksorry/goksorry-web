@@ -153,11 +153,21 @@ test("a member enters from the top bar without the dialog changing size and sees
   await expect(toggle.locator("i")).toHaveText("3");
   await expect(page.locator(".world-account .header-points")).toContainText("800P");
 
-  // A win pays twice the stake. The next round is open again.
+  // A win pays twice the stake. The result opens before the entries, once.
+  const results = dialog.getByRole("region", { name: "지난 결과" });
+  const next = results.getByRole("button", { name: "다음 회차 보기" });
   expect(settle(player, "kosdaq", 30, 700, 701)).toBe("settled");
+  await page.reload();
+  await expect(toggle.locator("i")).toHaveText("4");
   await page.getByRole("button", { name: "메뉴", exact: true }).click();
   await page.getByRole("button", { name: /주가 업다운/ }).click();
-  await expect(kosdaq.locator(".updown-result")).toHaveText(/지난 결과 · \d+\/\d+\(.\) 적중 · \+400P/);
+  await expect(results.getByRole("heading")).toHaveText("적중했어요!");
+  await expect(results.locator("li")).toHaveText(/코스닥\d+\/\d+\(.\) · 상승에 200P적중\+400P/);
+  await expect(results.locator(".updown-results-hero strong")).toHaveText("400P");
+  await expect(dialog.locator(".updown-row")).toHaveCount(0);
+  await next.click();
+  await expect(results).toHaveCount(0);
+  await expect(dialog).toBeFocused();
   await expect(dialog.locator(".updown-balance")).toContainText("1,200P");
   await expect(kosdaq.getByRole("button", { name: "하락" })).toBeEnabled();
   await expect(page.locator(".world-account .header-points")).toContainText("1,200P");
@@ -167,18 +177,43 @@ test("a member enters from the top bar without the dialog changing size and sees
   await kosdaq.getByRole("button", { name: "하락" }).click();
   await kosdaq.getByRole("button", { name: "하락에 10P 확정" }).click();
   await expect(kosdaq.locator(".updown-mine")).toContainText("▼ 하락에 10P");
+  const kospi = dialog.locator(".updown-row", { has: page.getByRole("heading", { name: "코스피" }) });
+  await kospi.getByRole("button", { name: "상승" }).click();
+  await kospi.getByRole("button", { name: "상승에 10P 확정" }).click();
+  await expect(kospi.locator(".updown-mine")).toBeVisible();
   expect(settle(player, "kosdaq", 20, 700, 701)).toBe("settled");
+  expect(settle(player, "kospi", 20, 700, 701)).toBe("settled");
+  // Several new results share one view. The win already shown is not among them.
+  await page.reload();
+  await expect(toggle.locator("i")).toHaveText("4");
+  await toggle.click();
+  await expect(results.getByRole("heading")).toHaveText("2개 중 1개 적중!");
+  await expect(results.locator("li")).toHaveText([/코스피.*적중\+20P/, /코스닥.*실패−10P/]);
+  if (process.env.POINT_SCREENSHOT_DIR) {
+    await page.waitForTimeout(450);
+    await page.screenshot({ path: `${process.env.POINT_SCREENSHOT_DIR}/updown-results-burst.png` });
+    await page.waitForTimeout(1500);
+    await page.screenshot({ path: `${process.env.POINT_SCREENSHOT_DIR}/updown-results.png` });
+  }
+  await next.click();
+  await expect(dialog.locator(".updown-row")).toHaveCount(4);
+  if (process.env.POINT_SCREENSHOT_DIR) await page.screenshot({ path: `${process.env.POINT_SCREENSHOT_DIR}/updown-entries.png` });
+  // Seen results stay out of the way on the next opening and can be replayed.
   await dialog.getByRole("button", { name: "주가 업다운 닫기" }).click();
   await toggle.click();
-  await expect(kosdaq.locator(".updown-result")).toHaveText(/실패 · −10P/);
+  await expect(dialog.locator(".updown-row")).toHaveCount(4);
+  await expect(results).toHaveCount(0);
+  await dialog.getByRole("button", { name: "지난 결과" }).click();
+  await expect(results.locator("li")).toHaveCount(2);
+  await next.click();
   await kosdaq.getByRole("button", { name: "상승" }).click();
   await kosdaq.getByRole("button", { name: "상승에 10P 확정" }).click();
   await expect(kosdaq.locator(".updown-mine")).toBeVisible();
   expect(settle(player, "kosdaq", 10, 700, 700)).toBe("cancelled");
   await page.goto("/profile/points");
-  await expect(page.locator(".point-card .point-balance")).toHaveText("1,190 P");
+  await expect(page.locator(".point-card .point-balance")).toHaveText("1,200 P");
   await expect(page.locator(".point-history li")).toContainText([
-    "경기 취소 환불", "주가 업다운 참여", "주가 업다운 참여", "예측 성공 보상", "주가 업다운 참여", "가입 축하"
+    "경기 취소 환불", "주가 업다운 참여", "예측 성공 보상", "주가 업다운 참여", "주가 업다운 참여", "예측 성공 보상", "주가 업다운 참여", "가입 축하"
   ]);
 });
 
@@ -231,4 +266,48 @@ test("guests see the rules, and a member below 100P is topped up once a day on a
   await expect(dialog.getByRole("button", { name: /받기/ })).toHaveCount(0);
   expect(sql(`select string_agg(kind || amount, ',' order by id) from point_transactions where profile_id='${broke}'`))
     .toBe("signup1000,price_entry-970,relief70,updown_entry-20");
+});
+
+test("an entry due for settlement holds the dialog until its result arrives, on a narrow screen", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 760 });
+  await login(page, apiMember);
+  const settlesAt = (offset: number) => new Date(Date.now() + offset).toISOString();
+  const entry = { round_date: "2026-12-11", settles_at: settlesAt(-60_000), side: "up", stake: "200", status: "pending", payout: "0" };
+  const state = (settled: boolean) => ({
+    balance: "800", relief: null, relief_claimed_today: false,
+    targets: [["kospi", "코스피"], ["kosdaq", "코스닥"], ["nasdaq", "나스닥"], ["usdkrw", "달러/원"]].map(([id, label], index) => ({
+      id, label, entry: null, streak: 0,
+      round: { id: String(index + 1), round_date: "2026-12-14", closes_at: settlesAt(3_600_000), settles_at: settlesAt(7_200_000) },
+      waiting: index === 0 && !settled ? [entry] : [], results: index === 0 && settled ? [{ ...entry, status: "lost" }] : []
+    }))
+  });
+  let release = () => {};
+  const settled = new Promise<void>((resolve) => { release = resolve; });
+  let opened = false;
+  await page.route("**/api/updown", async (route) => {
+    const fresh = opened;
+    if (fresh) await settled;
+    await route.fulfill({ json: state(fresh) }).catch(() => {});
+  });
+  await openWorld(page);
+  const toggle = page.getByRole("button", { name: /^업다운/ });
+  await expect(toggle.locator("i")).toHaveText("4");
+  opened = true;
+  await toggle.click();
+  const dialog = page.getByRole("dialog", { name: "주가 업다운" });
+  await expect(dialog.getByRole("status")).toHaveText("결과를 확인하는 중…");
+  await expect(dialog.locator(".updown-row")).toHaveCount(0);
+  release();
+  const results = dialog.getByRole("region", { name: "지난 결과" });
+  await expect(results.getByRole("heading")).toHaveText("이번엔 빗나갔어요");
+  await expect(results.locator("li")).toHaveText(/코스피.*실패−200P/);
+  if (process.env.POINT_SCREENSHOT_DIR) {
+    await page.waitForTimeout(500);
+    await page.screenshot({ path: `${process.env.POINT_SCREENSHOT_DIR}/updown-lost.png` });
+  }
+  await results.getByRole("button", { name: "다음 회차 보기" }).click();
+  await dialog.getByRole("button", { name: "최대" }).click();
+  await dialog.getByRole("button", { name: "하락" }).first().click();
+  await expect(dialog.getByRole("button", { name: "하락에 160P 확정" })).toBeVisible();
+  if (process.env.POINT_SCREENSHOT_DIR) await page.screenshot({ path: `${process.env.POINT_SCREENSHOT_DIR}/updown-armed.png` });
 });

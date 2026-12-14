@@ -4,7 +4,7 @@ import { fetchMarketDataText } from "@/lib/market-data-access";
 import { parseNaverIndexClose, parseNaverNasdaqClose, parseNaverUsdKrwClose, type CloseQuote } from "@/lib/naver-market-data";
 import { getServiceSupabaseClient } from "@/lib/supabase/service";
 import {
-  RELIEF_FLOOR, UPDOWN_TARGETS, type UpdownEntry, type UpdownEntryStatus, type UpdownSide, type UpdownState, type UpdownTarget
+  RELIEF_FLOOR, UPDOWN_RESULT_LIMIT, UPDOWN_TARGETS, type UpdownEntry, type UpdownEntryStatus, type UpdownSide, type UpdownState, type UpdownTarget
 } from "@/lib/updown";
 
 type RoundRow = { id: number; target: UpdownTarget; round_date: string; closes_at: string; settles_at: string; status?: string };
@@ -49,13 +49,12 @@ export async function readUpdownState(profileId: string): Promise<UpdownState | 
       const mine = entries.filter((row) => row.updown_rounds.target === id)
         .sort((a, b) => (a.updown_rounds.round_date < b.updown_rounds.round_date ? 1 : -1));
       const entry = round ? mine.find((row) => row.updown_rounds.id === round.id) : undefined;
-      const last = mine.find((row) => row.status !== "pending");
       return {
         id, label,
         round: round && { id: String(round.id), round_date: round.round_date, closes_at: round.closes_at, settles_at: round.settles_at },
         entry: entry ? view(entry) : null,
         waiting: mine.filter((row) => row.status === "pending" && row !== entry).map(view),
-        last: last ? view(last) : null,
+        results: mine.filter((row) => row.status !== "pending").slice(0, UPDOWN_RESULT_LIMIT).map(view),
         streak: mine.find((row) => row.status === "won" || row.status === "lost")?.streak_after ?? 0
       };
     })

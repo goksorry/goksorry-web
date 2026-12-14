@@ -1,6 +1,9 @@
 import { expect, test } from "@playwright/test";
 import { parseNaverIndexClose, parseNaverNasdaqClose, parseNaverUsdKrwClose } from "../lib/naver-market-data";
-import { openUpdownCount, updownStakeOptions, type UpdownState } from "../lib/updown";
+import {
+  hasDueUpdownResult, latestUpdownResults, openUpdownCount, unseenUpdownResults, updownStakeOptions,
+  type UpdownEntry, type UpdownState
+} from "../lib/updown";
 
 test("stake choices run from 10P to a fifth of the balance without duplicates", () => {
   expect(updownStakeOptions("1000")).toEqual([
@@ -16,12 +19,30 @@ test("the entry count covers open rounds the member can still afford", () => {
   const round = { id: "1", round_date: "2026-12-15", closes_at: "", settles_at: "" };
   const entry = { round_date: "2026-12-15", settles_at: "", side: "up" as const, stake: "10", status: "pending" as const, payout: "0" };
   const state = (balance: string): UpdownState => ({ balance, relief: null, relief_claimed_today: false, targets: [
-    { id: "kospi", label: "코스피", round, entry, waiting: [], last: null, streak: 0 },
-    { id: "kosdaq", label: "코스닥", round, entry: null, waiting: [], last: null, streak: 0 },
-    { id: "nasdaq", label: "나스닥", round: null, entry: null, waiting: [], last: null, streak: 0 }
+    { id: "kospi", label: "코스피", round, entry, waiting: [], results: [], streak: 0 },
+    { id: "kosdaq", label: "코스닥", round, entry: null, waiting: [], results: [], streak: 0 },
+    { id: "nasdaq", label: "나스닥", round: null, entry: null, waiting: [], results: [], streak: 0 }
   ] });
   expect(openUpdownCount(state("1000"))).toBe(1);
   expect(openUpdownCount(state("49"))).toBe(0);
+});
+
+test("results show once per target and date, and a due entry marks the state as out of date", () => {
+  const entry = (round_date: string, status: UpdownEntry["status"]): UpdownEntry =>
+    ({ round_date, settles_at: `${round_date}T07:40:00Z`, side: "up", stake: "10", status, payout: "0" });
+  const base = { round: null, entry: null, waiting: [], streak: 0 };
+  const state: UpdownState = { balance: "1000", relief: null, relief_claimed_today: false, targets: [
+    { ...base, id: "kospi", label: "코스피", results: [entry("2026-12-15", "won"), entry("2026-12-14", "lost")] },
+    { ...base, id: "nasdaq", label: "나스닥", results: [entry("2026-12-14", "refunded")], waiting: [entry("2026-12-15", "pending")] },
+    { ...base, id: "usdkrw", label: "달러/원", results: [] }
+  ] };
+  const keys = (results: { target: string; round_date: string }[]) => results.map((result) => `${result.target} ${result.round_date}`);
+  expect(keys(unseenUpdownResults(state, {}))).toEqual(["kospi 2026-12-15", "kospi 2026-12-14", "nasdaq 2026-12-14"]);
+  expect(keys(unseenUpdownResults(state, { kospi: "2026-12-14", nasdaq: "2026-12-14" }))).toEqual(["kospi 2026-12-15"]);
+  expect(unseenUpdownResults(state, { kospi: "2026-12-15", nasdaq: "2026-12-14" })).toEqual([]);
+  expect(keys(latestUpdownResults(state))).toEqual(["kospi 2026-12-15", "nasdaq 2026-12-14"]);
+  expect(hasDueUpdownResult(state, Date.parse("2026-12-15T07:39:00Z"))).toBe(false);
+  expect(hasDueUpdownResult(state, Date.parse("2026-12-15T07:40:00Z"))).toBe(true);
 });
 
 const rows = [
